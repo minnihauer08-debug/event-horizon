@@ -6,6 +6,14 @@ Event Horizon is a graph view for [Obsidian](https://obsidian.md). Every note is
 
 ![Event Horizon, Interstellar scene](images/hero.jpg)
 
+## Download
+
+**Easiest way (2 minutes):** install the **BRAT** plugin in Obsidian, then add `minnihauer08-debug/event-horizon`. BRAT keeps it updated for you.
+
+Or download the files yourself from the [latest release](https://github.com/minnihauer08-debug/event-horizon/releases/latest) and put them in `.obsidian/plugins/event-horizon/`.
+
+Step-by-step instructions are under [Installation](#installation).
+
 ## Features
 
 - **Ray-traced black hole.** Light paths around a non-spinning (Schwarzschild) black hole give the shadow, the photon ring and the far side of the disk bent over the top. A spiral galaxy in the background is lensed into arcs.
