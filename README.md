@@ -14,6 +14,8 @@ Or download the files yourself from the [latest release](https://github.com/minn
 
 Step-by-step instructions are under [Installation](#installation).
 
+**Logo:** [download the Event Horizon logo (SVG)](images/logo.svg)
+
 ## Features
 
 - **Ray-traced black hole.** Light paths around a non-spinning (Schwarzschild) black hole give the shadow, the photon ring and the far side of the disk bent over the top. A spiral galaxy in the background is lensed into arcs.

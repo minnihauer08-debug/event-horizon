@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="50%" r="70%">
+      <stop offset="0%" stop-color="#1a1030"/>
+      <stop offset="100%" stop-color="#05040b"/>
+    </radialGradient>
+    <radialGradient id="glow" cx="50%" cy="50%" r="50%">
+      <stop offset="55%" stop-color="#ff9a3c" stop-opacity="0"/>
+      <stop offset="70%" stop-color="#ffb347" stop-opacity="0.9"/>
+      <stop offset="78%" stop-color="#ff7a1a" stop-opacity="0.5"/>
+      <stop offset="100%" stop-color="#ff7a1a" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="blur" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="6"/>
+    </filter>
+  </defs>
+
+  <!-- background -->
+  <rect width="512" height="512" rx="96" fill="url(#bg)"/>
+
+  <!-- stars -->
+  <g fill="#ffffff">
+    <circle cx="82" cy="96" r="2.5" opacity="0.9"/>
+    <circle cx="436" cy="120" r="2" opacity="0.8"/>
+    <circle cx="410" cy="410" r="2.5" opacity="0.9"/>
+    <circle cx="96" cy="402" r="1.8" opacity="0.7"/>
+    <circle cx="256" cy="54" r="1.6" opacity="0.6"/>
+    <circle cx="460" cy="268" r="1.6" opacity="0.6"/>
+    <circle cx="52" cy="260" r="1.6" opacity="0.6"/>
+    <circle cx="180" cy="466" r="1.8" opacity="0.7"/>
+  </g>
+
+  <!-- accretion glow -->
+  <circle cx="256" cy="256" r="150" fill="url(#glow)" filter="url(#blur)"/>
+
+  <!-- tilted disk -->
+  <ellipse cx="256" cy="256" rx="170" ry="48" transform="rotate(-18 256 256)" fill="none" stroke="#ffb347" stroke-width="10" opacity="0.85"/>
+  <ellipse cx="256" cy="256" rx="170" ry="48" transform="rotate(-18 256 256)" fill="none" stroke="#fff1d6" stroke-width="3" opacity="0.9"/>
+
+  <!-- event horizon (black hole) -->
+  <circle cx="256" cy="256" r="78" fill="#000000"/>
+
+  <!-- photon ring -->
+  <circle cx="256" cy="256" r="82" fill="none" stroke="#fff1d6" stroke-width="3" opacity="0.95"/>
+
+  <!-- front part of disk over the hole -->
+  <path d="M 86 262 Q 256 340 426 250" fill="none" stroke="#ffb347" stroke-width="10" stroke-linecap="round" opacity="0.9"/>
+  <path d="M 96 266 Q 256 336 416 256" fill="none" stroke="#fff1d6" stroke-width="2.5" stroke-linecap="round" opacity="0.8"/>
+</svg>
