@@ -1,5 +1,5 @@
-/* Event Horizon. Alle klasser starter med eh-, så de ikke rammer andre plugins */
-.eh-root {
+/* Event Horizon. Alle klasser starter med eh6-, så de ikke rammer andre plugins */
+.eh6-root {
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -7,7 +7,7 @@
   background: #000;
 }
 
-.eh-bar {
+.eh6-bar {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -18,7 +18,7 @@
   border-bottom: 1px solid #1a1716;
 }
 
-.eh-bar button {
+.eh6-bar button {
   white-space: nowrap;
   flex-shrink: 0;
   font-size: 12px;
@@ -33,18 +33,18 @@
   transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
-.eh-bar button:hover {
+.eh6-bar button:hover {
   color: #fff3e2;
   background: rgba(255, 210, 160, 0.12);
   border-color: rgba(255, 210, 160, 0.35);
 }
 
-.eh-bar button.eh-skip {
+.eh6-bar button.eh6-skip {
   color: #ffd9a8;
   border-color: rgba(255, 190, 120, 0.4);
 }
 
-.eh-hint {
+.eh6-hint {
   margin-left: 6px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -53,7 +53,7 @@
 }
 
 /* Rummet (WebGL) nederst, noter og tekst (2D) ovenpå */
-.eh-stage {
+.eh6-stage {
   position: relative;
   flex: 1;
   min-height: 0;
@@ -62,7 +62,7 @@
   isolation: isolate;
 }
 
-.eh-stage canvas {
+.eh6-stage canvas {
   position: absolute;
   left: 0;
   top: 0;
@@ -71,13 +71,13 @@
 }
 
 /* Noter, links og tekst lægger lys til rummet (som "lighter") */
-.eh-stage canvas.eh-add {
+.eh6-stage canvas.eh6-add {
   mix-blend-mode: screen;
   mix-blend-mode: plus-lighter;
 }
 
 /* ---------- v4: søgning, infopanel, forklaring, tal og scener ---------- */
-.eh-search {
+.eh6-search {
   flex: 0 1 190px;
   font-family: var(--font-interface, -apple-system, "Segoe UI", sans-serif);
   min-width: 110px;
@@ -92,17 +92,17 @@
   outline: none;
 }
 
-.eh-search:focus {
+.eh6-search:focus {
   border-color: rgba(255, 200, 140, 0.45);
   background: rgba(255, 220, 180, 0.07);
 }
 
-.eh-search::placeholder {
+.eh6-search::placeholder {
   color: #7d756d;
 }
 
 /* Navnene på strømmene, oven på billedet */
-.eh-labels {
+.eh6-labels {
   position: absolute;
   inset: 0;
   z-index: 1;
@@ -110,7 +110,7 @@
   pointer-events: none;
 }
 
-.eh-lab {
+.eh6-lab {
   position: absolute;
   left: 0;
   top: 0;
@@ -129,20 +129,20 @@
   transition: opacity 0.25s linear;
 }
 
-.eh-lab .eh-dot {
+.eh6-lab .eh6-dot {
   width: 6px;
   height: 6px;
   box-shadow: 0 0 6px rgba(0, 0, 0, 0.9);
 }
 
-.eh-lab-n {
+.eh6-lab-n {
   font-weight: 500;
   color: #a39a90;
 }
 
-.eh-panel,
-.eh-hud,
-.eh-scenes {
+.eh6-panel,
+.eh6-hud,
+.eh6-scenes {
   position: absolute;
   z-index: 2;
   font-family: var(--font-interface, -apple-system, "Segoe UI", sans-serif);
@@ -152,7 +152,7 @@
   transition: opacity 0.6s ease;
 }
 
-.eh-panel {
+.eh6-panel {
   top: 12px;
   right: 12px;
   width: 260px;
@@ -167,7 +167,7 @@
   -webkit-backdrop-filter: blur(10px);
 }
 
-.eh-p-head {
+.eh6-p-head {
   display: flex;
   align-items: center;
   gap: 7px;
@@ -177,7 +177,7 @@
   color: #9a9188;
 }
 
-.eh-p-title {
+.eh6-p-title {
   margin-top: 5px;
   font-size: 15px;
   font-weight: 600;
@@ -185,14 +185,14 @@
   overflow-wrap: anywhere;
 }
 
-.eh-p-path {
+.eh6-p-path {
   margin-top: 1px;
   font-size: 11px;
   color: #8a8279;
   overflow-wrap: anywhere;
 }
 
-.eh-p-grid {
+.eh6-p-grid {
   display: grid;
   grid-template-columns: auto 1fr;
   gap: 3px 14px;
@@ -201,24 +201,24 @@
   border-top: 1px solid rgba(255, 220, 180, 0.08);
 }
 
-.eh-p-k {
+.eh6-p-k {
   color: #8a8279;
 }
 
-.eh-p-v {
+.eh6-p-v {
   color: #efe4d6;
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
 
-.eh-p-tags {
+.eh6-p-tags {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
   margin-top: 9px;
 }
 
-.eh-tag {
+.eh6-tag {
   padding: 1px 7px;
   font-size: 11px;
   color: #e9c9a3;
@@ -226,7 +226,7 @@
   border-radius: 999px;
 }
 
-.eh-p-sub {
+.eh6-p-sub {
   margin-top: 10px;
   font-size: 10.5px;
   letter-spacing: 0.08em;
@@ -234,14 +234,14 @@
   color: #9a9188;
 }
 
-.eh-p-links {
+.eh6-p-links {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
   margin-top: 5px;
 }
 
-.eh-panel button {
+.eh6-panel button {
   height: auto;
   padding: 3px 10px;
   font-size: 11.5px;
@@ -253,31 +253,31 @@
   cursor: pointer;
 }
 
-.eh-panel button:hover {
+.eh6-panel button:hover {
   color: #fff3e2;
   background: rgba(255, 210, 160, 0.13);
   border-color: rgba(255, 210, 160, 0.35);
 }
 
-.eh-chip {
+.eh6-chip {
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.eh-p-btns {
+.eh6-p-btns {
   display: flex;
   gap: 6px;
   margin-top: 12px;
 }
 
-.eh-panel button.eh-btn-main {
+.eh6-panel button.eh6-btn-main {
   color: #ffe3c0;
   border-color: rgba(255, 190, 120, 0.45);
 }
 
-.eh-dot {
+.eh6-dot {
   flex-shrink: 0;
   width: 8px;
   height: 8px;
@@ -285,7 +285,7 @@
   box-shadow: 0 0 8px currentColor;
 }
 
-.eh-hud {
+.eh6-hud {
   left: 12px;
   bottom: 12px;
   max-width: 240px;
@@ -298,7 +298,7 @@
   pointer-events: none;
 }
 
-.eh-legend {
+.eh6-legend {
   display: flex;
   flex-direction: column;
   gap: 1px;
@@ -306,7 +306,7 @@
   pointer-events: auto;
 }
 
-.eh-leg {
+.eh6-leg {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -318,36 +318,36 @@
   transition: background 0.15s ease, opacity 0.15s ease;
 }
 
-.eh-leg:hover,
-.eh-leg.is-on {
+.eh6-leg:hover,
+.eh6-leg.is-on {
   opacity: 1;
   color: #fff3e2;
   background: rgba(255, 220, 180, 0.07);
 }
 
-.eh-leg-name {
+.eh6-leg-name {
   flex: 1;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.eh-leg-n {
+.eh6-leg-n {
   color: #7d756d;
   font-variant-numeric: tabular-nums;
 }
 
-.eh-stats {
+.eh6-stats {
   padding-left: 6px;
   font-size: 11px;
   color: #7d756d;
 }
 
-.eh-stats-hole {
+.eh6-stats-hole {
   color: #9a8a78;
 }
 
-.eh-scenes {
+.eh6-scenes {
   left: 50%;
   bottom: 12px;
   display: flex;
@@ -361,7 +361,7 @@
   -webkit-backdrop-filter: blur(8px);
 }
 
-.eh-scenes button {
+.eh6-scenes button {
   height: auto;
   padding: 4px 12px;
   font-size: 11.5px;
@@ -374,72 +374,213 @@
   white-space: nowrap;
 }
 
-.eh-scenes button:hover {
+.eh6-scenes button:hover {
   color: #fff3e2;
   background: rgba(255, 220, 180, 0.08);
 }
 
-.eh-scenes button.is-on {
+.eh6-scenes button.is-on {
   color: #ffe3c0;
   background: rgba(255, 190, 120, 0.16);
 }
 
-.eh-hud.is-hidden,
-.eh-scenes.is-hidden {
+.eh6-hud.is-hidden,
+.eh6-scenes.is-hidden {
   opacity: 0;
   pointer-events: none;
 }
 
-.eh-hud.is-hidden .eh-legend {
+.eh6-hud.is-hidden .eh6-legend {
   pointer-events: none;
 }
 
 /* Smal skærm (fx mobil): kortere panel, scenerne kan rulles, ingen forklaring */
 @media (max-width: 640px) {
-  .eh-panel {
+  .eh6-panel {
     width: auto;
     left: 12px;
     max-height: 45%;
   }
-  .eh-legend {
+  .eh6-legend {
     display: none;
   }
   /* tallene over scenerne, ikke bag dem */
-  .eh-hud {
+  .eh6-hud {
     bottom: 50px;
     left: 8px;
   }
-  .eh-scenes {
+  .eh6-scenes {
     max-width: calc(100% - 16px);
     overflow-x: auto;
     scrollbar-width: none;
   }
-  .eh-scenes::-webkit-scrollbar {
+  .eh6-scenes::-webkit-scrollbar {
     display: none;
   }
-  .eh-scenes button {
+  .eh6-scenes button {
     padding: 4px 7px;
     font-size: 11px;
   }
-  .eh-hint {
+  .eh6-hint {
     display: none;
   }
   /* Knapperne og søgefeltet skal kunne være på én linje */
-  .eh-bar {
+  .eh6-bar {
     gap: 4px;
     padding: 6px 8px;
     overflow-x: auto;
     scrollbar-width: none;
   }
-  .eh-bar::-webkit-scrollbar {
+  .eh6-bar::-webkit-scrollbar {
     display: none;
   }
-  .eh-bar button {
+  .eh6-bar button {
     padding: 3px 8px;
   }
-  .eh-search {
+  .eh6-search {
     flex: 1 1 80px;
     min-width: 72px;
     margin-left: 0;
+  }
+}
+
+/* ---------- v6: filtre, tidsmaskine og knapper, der er slået til ---------- */
+.eh6-bar button.is-on {
+  color: #ffe3c0;
+  background: rgba(255, 190, 120, 0.16);
+  border-color: rgba(255, 190, 120, 0.4);
+}
+
+.eh6-filters {
+  position: absolute;
+  z-index: 3;
+  top: 10px;
+  left: 12px;
+  width: 250px;
+  padding: 10px 12px 12px;
+  font-family: var(--font-interface, -apple-system, "Segoe UI", sans-serif);
+  font-size: 12px;
+  color: #d8cfc4;
+  background: rgba(9, 7, 10, 0.86);
+  border: 1px solid rgba(255, 220, 180, 0.14);
+  border-radius: 12px;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.eh6-f-title {
+  margin-bottom: 8px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #9a8a78;
+}
+
+.eh6-f-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0;
+}
+
+.eh6-f-check {
+  cursor: pointer;
+}
+
+.eh6-f-k {
+  flex: 0 0 82px;
+  color: #a39a90;
+}
+
+.eh6-f-sel {
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  font-size: 12px;
+  color: #efe4d6;
+  background-color: rgba(255, 236, 214, 0.05);
+  border: 1px solid rgba(255, 220, 180, 0.14);
+  border-radius: 6px;
+}
+
+.eh6-filters button.eh6-f-clear,
+.eh6-time button {
+  height: auto;
+  padding: 3px 11px;
+  font-size: 12px;
+  color: #d8cfc4;
+  background: rgba(255, 236, 214, 0.05);
+  border: 1px solid rgba(255, 220, 180, 0.14);
+  border-radius: 999px;
+  box-shadow: none;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.eh6-filters button.eh6-f-clear {
+  margin-top: 6px;
+}
+
+.eh6-filters button:hover,
+.eh6-time button:hover {
+  color: #fff3e2;
+  background: rgba(255, 210, 160, 0.12);
+  border-color: rgba(255, 210, 160, 0.35);
+}
+
+.eh6-time {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: min(620px, calc(100% - 24px));
+  padding: 5px 8px;
+  font-family: var(--font-interface, -apple-system, "Segoe UI", sans-serif);
+  font-size: 12px;
+  color: #d8cfc4;
+  transform: translateX(-50%);
+  background: rgba(9, 7, 10, 0.72);
+  border: 1px solid rgba(255, 220, 180, 0.12);
+  border-radius: 999px;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.eh6-time-range {
+  flex: 1;
+  min-width: 60px;
+  accent-color: #ffb36b;
+}
+
+.eh6-time-label {
+  flex: 0 0 auto;
+  min-width: 150px;
+  color: #c9b9a6;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* scenerne skjules, mens tidsmaskinen er åben */
+.eh6-scenes.eh6-under-time {
+  opacity: 0;
+  pointer-events: none;
+}
+
+@media (max-width: 640px) {
+  .eh6-filters {
+    left: 8px;
+    right: 8px;
+    width: auto;
+  }
+  .eh6-time {
+    gap: 6px;
+  }
+  .eh6-time-label {
+    min-width: 0;
+    font-size: 11px;
   }
 }

@@ -1,7 +1,7 @@
 {
   "id": "event-horizon",
   "name": "Event Horizon",
-  "version": "5.0.0",
+  "version": "6.0.0",
   "minAppVersion": "1.0.0",
   "description": "Explore your notes as star streams orbiting a ray-traced black hole, with jets, gravitational lensing, cinematic scenes, search and note info.",
   "author": "minnihauer08-debug",

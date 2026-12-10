@@ -4,9 +4,16 @@ const { Plugin, ItemView, PluginSettingTab, Setting, getAllTags } = obsidian;
 // Event Horizon: your notes as star streams orbiting a ray-traced black hole.
 // (Kommentarerne i koden er på dansk. Teksterne i pluginet er på engelsk, og på
 // dansk, når Obsidian kører på dansk.)
-const VIEW_TYPE = "event-horizon-view";
+const VIEW_TYPE = "event-horizon-v6-view";
 const RINGS = 5; // antal skaller af noter uden for centrum
-const INTRO_MS = 24000; // hvor længe introen varer
+const INTRO_MS = 21900; // hvor længe introen varer (stjernerne er fanget ved 21,4 s, så kameraet frigives lige efter)
+
+// Fra så mange noter tegnes stjernerne af grafikkortet i ét kald (store vaults)
+const STAR_GL_MIN = 1500;
+const LINK_GLOW_MS = 6000; // så længe et nyt link lyser op
+const SOLAR_MAX = 500; // højst så mange noter i et solsystem
+const REC_MS = 10000; // så lang er en optagelse
+const DAILY_RE = /^\d{4}-\d{2}-\d{2}$/; // dagbogsnoter hedder fx 2026-12-10
 
 // Indstillinger (kan ændres under Indstillinger → Event Horizon)
 const DEFAULTS = {
@@ -20,6 +27,11 @@ const DEFAULTS = {
   info: true, // panel med info om noten under musen
   quality: "auto", // "auto", "low", "medium" eller "high": hvor skarpt hullet tegnes
   lang: "auto", // "auto" (følger Obsidian), "en" eller "da"
+  hideDaily: false, // filter: skjul dagbogsnoter (fx 2026-12-10)
+  onlyTag: "", // filter: kun noter med dette tag ("" = alle)
+  onlyFolder: "", // filter: kun noter i denne mappe ("" = alle)
+  groupBy: "folder", // strømmene efter "folder" (mappe) eller "tag" (notens første tag)
+  spin: 0.5, // hullets rotation (Kerr): 0 = ingen, op til 0.9. 0,5 giver skivens inderkant 4,2 M som i v5
 };
 
 // ---------- Sprog ----------
@@ -27,9 +39,9 @@ const DEFAULTS = {
 // er valgt i indstillingerne
 const STR = {
   en: {
-    open: "Open Event Horizon",
+    open: "Open Event Horizon v6",
     cmdOpen: "Open view",
-    title: "Event Horizon",
+    title: "Event Horizon v6",
     pause: "Pause",
     resume: "Resume",
     intro: "Intro",
@@ -93,11 +105,47 @@ const STR = {
     l_auto: "Auto",
     s_greeting: "Greeting",
     s_greeting_d: "Text typed out after the intro. One line per line. Empty = no greeting.",
+    filter: "Filter",
+    filterN: (n) => `Filter (${n})`,
+    f_title: "Filters",
+    f_daily: "Hide daily notes",
+    f_tag: "Tag",
+    f_allTags: "All tags",
+    f_folder: "Folder",
+    f_allFolders: "All folders",
+    f_group: "Streams by",
+    g_folder: "Folder",
+    g_tag: "First tag",
+    f_clear: "Clear filters",
+    noTag: "No tag",
+    shownOf: (n, m) => `Showing ${n} of ${m} notes`,
+    solar: "Solar system",
+    solarOf: (x) => `Solar system: ${x}`,
+    whole: "Whole vault",
+    cmdSolar: "Show current note as a solar system",
+    noActive: "Open a note first.",
+    time: "Time machine",
+    play: "Play",
+    tpause: "Pause",
+    close: "Close",
+    timeNotes: (d, n) => `${d} · ${n} ${n === 1 ? "note" : "notes"}`,
+    noDates: "No dates found in your notes.",
+    record: "Record",
+    recording: (s) => `Recording ${s}`,
+    saved: (p) => `Video saved: ${p}`,
+    recFail: "Video recording is not supported on this device.",
+    s_filters_h: "Filters",
+    s_daily: "Hide daily notes",
+    s_daily_d: "Hide notes named like a date, for example 2026-12-10.",
+    s_group: "Streams by",
+    s_group_d: "Star streams follow each note's folder, or its first tag.",
+    s_spin: "Black hole spin",
+    s_spin_d: "How fast the black hole spins (Kerr). 0 = no spin (Schwarzschild). With spin, the shadow flattens on the side where the gas comes towards you, and the disk reaches closer in. The shadow's edge and the disk's inner edge follow the exact Kerr formulas; the bending of light around them is an approximation. Needs WebGL.",
   },
   da: {
-    open: "Åbn Event Horizon",
+    open: "Åbn Event Horizon v6",
     cmdOpen: "Åbn visningen",
-    title: "Event Horizon",
+    title: "Event Horizon v6",
     pause: "Pause",
     resume: "Start",
     intro: "Intro",
@@ -161,6 +209,42 @@ const STR = {
     l_auto: "Auto",
     s_greeting: "Hilsen",
     s_greeting_d: "Tekst, der skrives frem efter introen. Én linje pr. linje. Tom = ingen hilsen.",
+    filter: "Filter",
+    filterN: (n) => `Filter (${n})`,
+    f_title: "Filtre",
+    f_daily: "Skjul dagbogsnoter",
+    f_tag: "Tag",
+    f_allTags: "Alle tags",
+    f_folder: "Mappe",
+    f_allFolders: "Alle mapper",
+    f_group: "Strømme efter",
+    g_folder: "Mappe",
+    g_tag: "Første tag",
+    f_clear: "Nulstil filtre",
+    noTag: "Uden tag",
+    shownOf: (n, m) => `Viser ${n} af ${m} noter`,
+    solar: "Solsystem",
+    solarOf: (x) => `Solsystem: ${x}`,
+    whole: "Hele vaulten",
+    cmdSolar: "Vis den aktive note som solsystem",
+    noActive: "Åbn en note først.",
+    time: "Tidsmaskine",
+    play: "Afspil",
+    tpause: "Pause",
+    close: "Luk",
+    timeNotes: (d, n) => `${d} · ${n} ${n === 1 ? "note" : "noter"}`,
+    noDates: "Fandt ingen datoer i noterne.",
+    record: "Optag",
+    recording: (s) => `Optager ${s}`,
+    saved: (p) => `Video gemt: ${p}`,
+    recFail: "Videooptagelse virker ikke på denne enhed.",
+    s_filters_h: "Filtre",
+    s_daily: "Skjul dagbogsnoter",
+    s_daily_d: "Skjul noter, der hedder en dato, fx 2026-12-10.",
+    s_group: "Strømme efter",
+    s_group_d: "Stjernestrømmene følger notens mappe eller dens første tag.",
+    s_spin: "Hullets rotation",
+    s_spin_d: "Hvor hurtigt hullet drejer (Kerr). 0 = drejer ikke (Schwarzschild). Når det drejer, bliver skyggen flad i den side, hvor gassen kommer imod dig, og skiven når længere ind. Skyggens kant og skivens inderkant følger de præcise Kerr-formler; lysets bøjning omkring dem er en tilnærmelse. Kræver WebGL.",
   },
 };
 let LANG = "en";
@@ -198,6 +282,12 @@ module.exports = class EventHorizonPlugin extends Plugin {
       callback: () => this.activateView(),
     });
 
+    this.addCommand({
+      id: "solar",
+      name: i18n("cmdSolar"),
+      callback: () => this.openSolar(),
+    });
+
     this.addSettingTab(new GalaxySettingTab(this.app, this));
   }
 
@@ -212,8 +302,21 @@ module.exports = class EventHorizonPlugin extends Plugin {
       if (v && v.buildData) {
         v.buildData();
         v.panelNote = undefined;
+        if (v.updateFilterBtn) v.updateFilterBtn();
       }
     }
+  }
+
+  // Den aktive note som solsystem: noten i midten, dens naboer omkring
+  async openSolar() {
+    const f = this.app.workspace.getActiveFile();
+    if (!f) {
+      new obsidian.Notice(i18n("noActive"));
+      return;
+    }
+    await this.activateView();
+    const leaf = this.app.workspace.getLeavesOfType(VIEW_TYPE)[0];
+    if (leaf && leaf.view && leaf.view.openSolar) leaf.view.openSolar(f.path);
   }
 
   async activateView() {
@@ -263,6 +366,18 @@ class GalaxySettingTab extends PluginSettingTab {
       .setName(i18n("s_layout"))
       .setDesc(i18n("s_layout_d"))
       .addDropdown((d) => d.addOption("streams", i18n("s_layout_streams")).addOption("sphere", i18n("s_layout_sphere")).setValue(st.layout === "sphere" ? "sphere" : "streams").onChange((v) => { st.layout = v; save(); this.plugin.refreshViews(); }));
+    new Setting(el)
+      .setName(i18n("s_group"))
+      .setDesc(i18n("s_group_d"))
+      .addDropdown((d) => d.addOption("folder", i18n("g_folder")).addOption("tag", i18n("g_tag")).setValue(st.groupBy === "tag" ? "tag" : "folder").onChange((v) => { st.groupBy = v; save(); this.plugin.refreshViews(); }));
+    new Setting(el)
+      .setName(i18n("s_daily"))
+      .setDesc(i18n("s_daily_d"))
+      .addToggle((x) => x.setValue(!!st.hideDaily).onChange((v) => { st.hideDaily = v; save(); this.plugin.refreshViews(); }));
+    new Setting(el)
+      .setName(i18n("s_spin"))
+      .setDesc(i18n("s_spin_d"))
+      .addSlider((x) => x.setLimits(0, KERR_MAX, 0.05).setValue(Math.min(KERR_MAX, +st.spin || 0)).setDynamicTooltip().onChange((v) => { st.spin = v; save(); }));
     new Setting(el)
       .setName(i18n("s_info"))
       .setDesc(i18n("s_info_d"))
@@ -755,6 +870,129 @@ let BH_TEX = null;
 
 // Tabel over lysbaner: for hver afstand fra midten (stødparameter b) hvor tæt
 // lyset er på hullet (u = 1/r) efter at have drejet vinklen phi.
+// ---------- Roterende sort hul (Kerr) ----------
+// Med rotation (spin a, 0-0,9) bliver skyggen flad i den side, hvor gassen
+// kommer imod os, og den rykker lidt til den anden side. Skivens inderkant
+// rykker ind (stabilt kredsløb tættere på hullet, ISCO).
+// Præcist (Kerr): skyggens kant (Bardeen 1973) og skivens inderkant (Bardeen,
+// Press og Teukolsky 1972), og rødforskydningen af gas i kredsløb.
+// Tilnærmelse: lyset bøjes ikke beregnet stråle for stråle i Kerr. I stedet
+// bøjes billedet fra det ikke-roterende hul (Schwarzschild), så fotonringen
+// ligger præcis på Kerr-skyggens kant; forskydningen aftager som 1/r^2 udad
+// (samme fald som den ekstra afbøjning fra rotationen langt ude)
+const KERR_N = 64; // skyggens radius i 64 retninger
+const KERR_MAX = 0.9;
+
+function kerrIsco(a) {
+  const z1 = 1 + Math.cbrt(1 - a * a) * (Math.cbrt(1 + a) + Math.cbrt(1 - a));
+  const z2 = Math.sqrt(3 * a * a + z1 * z1);
+  return 3 + z2 - Math.sqrt((3 - z1) * (3 + z1 + 2 * z2));
+}
+
+// Kerr-skyggen set fra vinklen th (fra hullets akse). Giver skyggens midte cx
+// (i M, vandret) og dens radius R[k] fra midten i retningen -pi + 2 pi k / N
+function kerrShadow(a, th) {
+  const R = new Float32Array(KERR_N);
+  if (a < 0.005) {
+    R.fill(BH_BC);
+    return { a, cx: 0, R, rin: kerrIsco(a) };
+  }
+  const st = Math.max(Math.abs(Math.sin(th)), 1e-3);
+  const ct = Math.cos(th);
+  // fotonbanerne: fra den medroterende (r1) til den modroterende (r2)
+  const r1 = 2 * (1 + Math.cos((2 / 3) * Math.acos(-a)));
+  const r2 = 2 * (1 + Math.cos((2 / 3) * Math.acos(a)));
+  const at = (r) => {
+    const xi = (r * r * (3 - r) - a * a * (r + 1)) / (a * (r - 1));
+    const eta = (r * r * r * (4 * a * a - r * (r - 3) * (r - 3))) / (a * a * (r - 1) * (r - 1));
+    return [eta + a * a * ct * ct - (xi * xi * ct * ct) / (st * st), -xi / st];
+  };
+  const M = 200;
+  const rr = (i) => r1 + ((r2 - r1) * i) / M;
+  let i0 = -1;
+  let i1 = -1;
+  for (let i = 0; i <= M; i++) {
+    if (at(rr(i))[0] >= 0) {
+      if (i0 < 0) i0 = i;
+      i1 = i;
+    }
+  }
+  if (i0 < 0) {
+    R.fill(BH_BC);
+    return { a, cx: 0, R, rin: kerrIsco(a) };
+  }
+  const edge = (lo, hi) => {
+    for (let k = 0; k < 30; k++) {
+      const m = 0.5 * (lo + hi);
+      if (at(m)[0] >= 0) hi = m;
+      else lo = m;
+    }
+    return hi;
+  };
+  const ra = i0 > 0 ? edge(rr(i0 - 1), rr(i0)) : r1;
+  const rb = i1 < M ? edge(rr(i1 + 1), rr(i1)) : r2;
+  const N = 160;
+  const xs = new Float64Array(N + 1);
+  const ys = new Float64Array(N + 1);
+  let amin = Infinity;
+  let amax = -Infinity;
+  for (let i = 0; i <= N; i++) {
+    const r = ra + (rb - ra) * 0.5 * (1 - Math.cos((Math.PI * i) / N)); // tæt ved enderne
+    const v = at(r);
+    xs[i] = v[1];
+    ys[i] = Math.sqrt(Math.max(0, v[0]));
+    amin = Math.min(amin, v[1]);
+    amax = Math.max(amax, v[1]);
+  }
+  const cx = 0.5 * (amin + amax);
+  // Polære punkter om midten (øvre halvdel og den spejlede nedre)
+  const pol = [];
+  for (let i = 0; i <= N; i++) {
+    const d = Math.hypot(xs[i] - cx, ys[i]);
+    pol.push([Math.atan2(ys[i], xs[i] - cx), d], [Math.atan2(-ys[i], xs[i] - cx), d]);
+  }
+  pol.sort((p, q) => p[0] - q[0]);
+  let j = 0;
+  for (let k = 0; k < KERR_N; k++) {
+    const ps = -Math.PI + (2 * Math.PI * k) / KERR_N;
+    while (j < pol.length && pol[j][0] < ps) j++;
+    const A = pol[(j - 1 + pol.length) % pol.length];
+    const B = pol[j % pol.length];
+    let da = B[0] - A[0];
+    if (da <= 0) da += 2 * Math.PI;
+    let tt = ps - A[0];
+    if (tt < 0) tt += 2 * Math.PI;
+    R[k] = A[1] + (B[1] - A[1]) * Math.min(1, tt / da);
+  }
+  return { a, cx, R, rin: kerrIsco(a) };
+}
+
+function kerrRad(K, psi) {
+  const x = ((psi + Math.PI) / (2 * Math.PI)) * KERR_N;
+  const i0 = Math.floor(x);
+  const f = x - i0;
+  const R = K.R;
+  return R[((i0 % KERR_N) + KERR_N) % KERR_N] * (1 - f) + R[(((i0 + 1) % KERR_N) + KERR_N) % KERR_N] * f;
+}
+
+// Fra billedet om det ikke-roterende hul (p, i M) til billedet om det roterende.
+// Fotonringen |p| = BC lander præcis på Kerr-skyggens kant. Samme formel som i shaderen
+function kerrMap(K, px, py, out) {
+  const r = Math.hypot(px, py);
+  const nx = r > 1e-6 ? px / r : 1;
+  const ny = r > 1e-6 ? py / r : 0;
+  const Rk = kerrRad(K, Math.atan2(ny, nx));
+  if (r <= BH_BC) {
+    out[0] = (K.cx * r) / BH_BC + (nx * r * Rk) / BH_BC;
+    out[1] = (ny * r * Rk) / BH_BC;
+  } else {
+    const h = (BH_BC / r) * (BH_BC / r);
+    out[0] = px + (K.cx + nx * (Rk - BH_BC)) * h;
+    out[1] = py + ny * (Rk - BH_BC) * h;
+  }
+  return out;
+}
+
 function bhGeodesics() {
   if (BH_GEO) return BH_GEO;
   const W = 0.05; // tættere baner nær fotonringen
@@ -1262,6 +1500,11 @@ uniform vec2 uSkyOff;  // hvor meget himlen er drejet med kameraet (pixels)
 uniform float uF;      // pixels pr. radian på himlen
 uniform vec4 uStar;    // dannelsen: stjernens radius på himlen (0 = ingen stjerne), 1-2M/R, farvetemperatur (K), lysstyrke
 uniform float uSpin;   // dannelsen: hvor langt stjernen har drejet (radianer)
+uniform float uKerr;   // 1: hullet roterer (Kerr), 0: det roterer ikke
+uniform vec2 uKC;      // Kerr-skyggens midte (M)
+uniform vec4 uKR[16];  // Kerr-skyggens radius fra midten i 64 retninger (M)
+uniform float uRin;    // skivens inderkant: det inderste stabile kredsløb (ISCO), M
+uniform float uKa;     // hullets spin a (0-0,9)
 uniform vec4 uForm;    // dannelsen af skiven: gassens forkant (M), varme 0-1, spiralarme 0-1, mængde 0-1
 uniform float uFormT;  // sekunder siden gassen begyndte at falde ind
 uniform highp sampler3D uCells; // 3D-mønster til stjernens overflade
@@ -1318,6 +1561,45 @@ float defl(float b) {
   if (a < 0.0) return c;
   if (c < 0.0) return a;
   return mix(a, c, R.fr);
+}
+
+// ---- Roterende hul (Kerr) ----
+// Hvor meget pixlen er rykket vandret af Kerr-bøjningen. Lysets drejeimpuls om
+// aksen læses af pixlens rigtige plads på skærmen (præcist i Kerr: xi = -alfa sin(i))
+float kerrDX = 0.0;
+// Skyggens radius i retningen psi fra skyggens midte
+float kerrRad(float psi) {
+  float x = (psi / TAU + 0.5) * 64.0;
+  int i0 = int(floor(x));
+  float f = x - float(i0);
+  i0 = (i0 % 64 + 64) % 64;
+  int i1 = (i0 + 1) % 64;
+  return mix(uKR[i0 >> 2][i0 & 3], uKR[i1 >> 2][i1 & 3], f);
+}
+// Fra billedet om det ikke-roterende hul til billedet om det roterende: fotonringen
+// |p| = BC lander på Kerr-skyggens kant, og forskydningen aftager som 1/r^2 udad
+vec2 kerrMap(vec2 p) {
+  float r = length(p);
+  vec2 nn = r > 1e-5 ? p / r : vec2(1.0, 0.0);
+  float Rk = kerrRad(atan(nn.y, nn.x));
+  if (r <= BC) return uKC * (r / BC) + nn * (r * Rk / BC);
+  float h = (BC / r) * (BC / r);
+  return p + (uKC + nn * (Rk - BC)) * h;
+}
+// Den omvendte vej (hvilket punkt i det ikke-roterende billede ses i pixlen q):
+// Newtons metode, 4 skridt (fejl under 1e-6 M)
+vec2 kerrInv(vec2 q) {
+  vec2 p = 2.0 * q - kerrMap(q);
+  for (int i = 0; i < 4; i++) {
+    vec2 g = kerrMap(p) - q;
+    float e = 1e-3 * max(1.0, length(p));
+    vec2 gx = (kerrMap(p + vec2(e, 0.0)) - q - g) / e;
+    vec2 gy = (kerrMap(p + vec2(0.0, e)) - q - g) / e;
+    float det = gx.x * gy.y - gy.x * gx.y;
+    if (abs(det) < 1e-6) break;
+    p -= vec2(gy.y * g.x - gy.x * g.y, gx.x * g.y - gx.y * g.x) / det;
+  }
+  return p;
 }
 
 // Sortlegeme-farve (lineær): rød-orange ved 1500 K, gylden ved 3500 K, hvid ved 6500 K
@@ -1465,7 +1747,7 @@ vec3 sky(vec2 n, float b) {
 
 // Gassen et bestemt sted: lys (.rgb) og hvor tæt den er (.a = optisk dybde lodret igennem)
 vec4 gasAt(float u, float phi, float hz, vec2 n, float s, float c, float bsx, float wnA, float wnB, float wn, float lod) {
-  if (u < 1.0 / (ROUT * 1.25) || u > 1.0 / (RIN * 0.8)) return vec4(0.0);
+  if (u < 1.0 / (ROUT * 1.25) || u > 1.0 / (uRin * 0.8)) return vec4(0.0);
   float r = 1.0 / u;
   float cp = cos(phi);
   float sp = sin(phi);
@@ -1484,10 +1766,13 @@ vec4 gasAt(float u, float phi, float hz, vec2 n, float s, float c, float bsx, fl
     float dr = r - F.x;
     fl += F.z * exp(-dp * dp * 9.0 - dr * dr * 1.2);
   }
-  float xr = RIN / r;
+  float xr = uRin / r;
   float tau = pow(xr, 0.75) * pow(max(1.0 - sqrt(xr), 0.0), 0.25) / TAUMAX;
-  float g = sqrt(max(1.0 - 3.0 / r, 0.02)) / (1.0 + pow(r, -1.5) * bsx); // Doppler + tyngde-rødforskydning
-  float edge = smoothstep(RIN * 0.8, RIN * 1.15, r) * (1.0 - smoothstep(ROUT * 0.45, ROUT * 1.2, r));
+  // Doppler + tyngde-rødforskydning for gas i cirkelbane om et roterende hul
+  // (Kerr; med a = 0 er det præcis Schwarzschild: sqrt(1 - 3/r) / (1 + r^-1.5 bsx))
+  float r15 = r * sqrt(r);
+  float g = sqrt(max(1.0 - 3.0 / r + 2.0 * uKa / r15, 0.02)) * r15 / (r15 + uKa) / max(1.0 + bsx / (r15 + uKa), 0.08);
+  float edge = smoothstep(uRin * 0.8, uRin * 1.15, r) * (1.0 - smoothstep(ROUT * 0.45, ROUT * 1.2, r));
   float dens = edge * exp(2.2 * m.r + 1.4 * m.g + 0.8 * m.b);
   float temp = TPEAK * pow(g, 0.85) * (0.3 + 0.7 * tau) * (1.0 + 0.12 * m.g + 0.2 * fl);
   float lit = 1.0;
@@ -1533,7 +1818,7 @@ vec4 disk(vec2 q, float lod0, float lod1, float rc) {
   float phi0 = atan(c, -s * n.y);
   float Q = max(sqrt(c * c + s * s * n.y * n.y), 0.02);
   float w = min(3.0 * H0 / Q, 0.85);
-  float bsx = b * s * n.x;
+  float bsx = (q.x + kerrDX) * s; // = b sin(i) n.x uden rotation
   float wnA = uFlowA.z;
   float wnB = uFlowB.z;
   float wn = inversesqrt(wnA * wnA + wnB * wnB);
@@ -1792,6 +2077,13 @@ float wrapFw(float a) {
 void main() {
   vec2 px = gl_FragCoord.xy;
   vec2 q = (px - uCenter) / uScale;
+  // Roterende hul: find punktet i billedet om det ikke-roterende hul, der ses her
+  // (langt ude, over 70 M, er forskellen under en pixel)
+  if (uKerr > 0.5 && dot(q, q) < 4900.0) {
+    vec2 qk = q;
+    q = kerrInv(q);
+    kerrDX = qk.x - q.x;
+  }
   float b = length(q);
   vec2 n = q / max(b, 1e-5);
   // Under skiven ser den ud som oppefra, bare spejlet lodret
@@ -2207,6 +2499,12 @@ class GalaxyGL {
       gl.uniform4f(u.uGal, G[0], G[1], G[2], G[3]);
       const J = p.jet || [0, 0, 0, 0];
       gl.uniform4f(u.uJet, J[0], J[1], J[2], J[3]);
+      const K = p.kerr;
+      gl.uniform1f(u.uKerr, K && K.a > 0.005 ? 1 : 0);
+      gl.uniform2f(u.uKC, K ? K.cx : 0, 0);
+      if (K) gl.uniform4fv(u.uKR, K.R);
+      gl.uniform1f(u.uRin, K ? K.rin : BH_RIN);
+      gl.uniform1f(u.uKa, K ? K.a : 0);
       if (fm) {
         gl.uniform4f(u.uStar, fm.starB, fm.starY, fm.starT, fm.starI * (p.starGain || 0.75));
         gl.uniform1f(u.uSpin, p.spin || 0);
@@ -2270,6 +2568,183 @@ class GalaxyGL {
   }
 }
 
+// Stjernerne i store vaults: alle stjerner tegnes af grafikkortet i ét kald
+// (et lille billede pr. stjerne, gentaget tusindvis af gange). Billedet er det
+// samme som i 2D-tegningen: gløden med 45 % og en hvid kerne, lagt sammen som lys.
+// Bruges kun, når der er mange noter. Små vaults tegnes præcis som før
+class StarGL {
+  constructor(canvas, sprite) {
+    this.canvas = canvas;
+    this.ok = false;
+    this.n = 0;
+    this.cap = 0;
+    this.data = null;
+    this.rgb = new Map();
+    let gl = null;
+    try {
+      gl = canvas.getContext("webgl2", { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false, preserveDrawingBuffer: false });
+    } catch (e) {
+      gl = null;
+    }
+    if (!gl) return;
+    this.gl = gl;
+    const vs = `#version 300 es
+layout(location = 0) in vec2 aC;
+layout(location = 1) in vec4 aP;
+layout(location = 2) in vec3 aCol;
+uniform vec2 uRes;
+out vec2 vUV;
+out vec3 vCol;
+out float vA;
+void main() {
+  vUV = aC * 0.5 + 0.5;
+  vCol = aCol;
+  vA = aP.w;
+  vec2 p = aP.xy + aC * aP.z;
+  gl_Position = vec4(p.x / uRes.x * 2.0 - 1.0, 1.0 - p.y / uRes.y * 2.0, 0.0, 1.0);
+}`;
+    const fs = `#version 300 es
+precision mediump float;
+in vec2 vUV;
+in vec3 vCol;
+in float vA;
+uniform sampler2D uTex;
+out vec4 o;
+void main() {
+  vec4 s = texture(uTex, vUV);
+  // r: glødens lys (hvid), g: glødens dækning, b: kernen
+  vec3 c = min(vCol * (0.45 * s.r) + vec3(s.b), vec3(1.0));
+  float a = 0.45 * s.g + s.b;
+  o = vec4(c, min(1.0, a)) * vA;
+}`;
+    const sh = (type, src) => {
+      const s = gl.createShader(type);
+      gl.shaderSource(s, src);
+      gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s) || "shader");
+      return s;
+    };
+    try {
+      const p = gl.createProgram();
+      gl.attachShader(p, sh(gl.VERTEX_SHADER, vs));
+      gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs));
+      gl.linkProgram(p);
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) || "link");
+      this.prog = p;
+      this.uRes = gl.getUniformLocation(p, "uRes");
+      this.vao = gl.createVertexArray();
+      gl.bindVertexArray(this.vao);
+      const quad = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+      this.buf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.buf);
+      gl.enableVertexAttribArray(1);
+      gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 28, 0);
+      gl.vertexAttribDivisor(1, 1);
+      gl.enableVertexAttribArray(2);
+      gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 28, 16);
+      gl.vertexAttribDivisor(2, 1);
+      gl.bindVertexArray(null);
+      // Billedet af én stjerne (hvid), med mindre udgaver til små stjerner (mipmaps)
+      this.tex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, this.tex);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, sprite.size, sprite.size, 0, gl.RGBA, gl.UNSIGNED_BYTE, sprite.px);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      this.ok = true;
+    } catch (e) {
+      console.warn("Event Horizon: star layer unavailable", e);
+      this.dispose();
+    }
+  }
+
+  // Farven som tre tal (0-1), gemt pr. farve
+  rgbOf(color) {
+    let c = this.rgb.get(color);
+    if (!c) {
+      const h = color.replace("#", "");
+      const v = parseInt(h.length === 3 ? h.replace(/./g, "$&$&") : h, 16);
+      c = [((v >> 16) & 255) / 255, ((v >> 8) & 255) / 255, (v & 255) / 255];
+      this.rgb.set(color, c);
+    }
+    return c;
+  }
+
+  begin(max) {
+    this.n = 0;
+    if (max > this.cap) {
+      this.cap = Math.ceil(max * 1.25);
+      this.data = new Float32Array(this.cap * 7);
+    }
+  }
+
+  // x, y og radius i skærmens punkter (CSS-pixels), a = lysstyrke 0-1
+  add(x, y, r, a, color) {
+    if (this.n >= this.cap) return;
+    const c = this.rgbOf(color);
+    const d = this.data;
+    let i = this.n * 7;
+    d[i++] = x;
+    d[i++] = y;
+    d[i++] = r;
+    d[i++] = a;
+    d[i++] = c[0];
+    d[i++] = c[1];
+    d[i] = c[2];
+    this.n++;
+  }
+
+  // Tegner det, der er lagt i bunken, på et lærred i skærmens størrelse
+  end(w, h, dpr) {
+    const gl = this.gl;
+    if (!this.ok || !gl) return;
+    const cw = Math.max(1, Math.round(w * dpr));
+    const ch = Math.max(1, Math.round(h * dpr));
+    if (this.canvas.width !== cw || this.canvas.height !== ch) {
+      this.canvas.width = cw;
+      this.canvas.height = ch;
+    }
+    gl.viewport(0, 0, cw, ch);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    if (!this.n) return;
+    gl.useProgram(this.prog);
+    gl.uniform2f(this.uRes, w, h);
+    gl.bindVertexArray(this.vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.buf);
+    gl.bufferData(gl.ARRAY_BUFFER, this.data.subarray(0, this.n * 7), gl.STREAM_DRAW);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.tex);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE); // lys lægges til lys
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.n);
+    gl.bindVertexArray(null);
+  }
+
+  clear() {
+    const gl = this.gl;
+    if (!this.ok || !gl) return;
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+  }
+
+  dispose() {
+    const gl = this.gl;
+    this.ok = false;
+    if (!gl) return;
+    const lose = gl.getExtension("WEBGL_lose_context");
+    if (lose) lose.loseContext();
+    this.gl = null;
+  }
+}
+
 class GalaxyView extends ItemView {
   constructor(leaf, plugin) {
     super(leaf);
@@ -2325,10 +2800,10 @@ class GalaxyView extends ItemView {
     this.sound.muted = !this.settings.sound;
     const root = this.contentEl;
     root.empty();
-    root.addClass("eh-root");
+    root.addClass("eh6-root");
 
     // Knapbar øverst
-    const bar = root.createDiv({ cls: "eh-bar" });
+    const bar = root.createDiv({ cls: "eh6-bar" });
     this.pauseBtn = bar.createEl("button", { text: i18n("pause") });
     this.pauseBtn.onclick = () => {
       this.paused = !this.paused;
@@ -2336,7 +2811,7 @@ class GalaxyView extends ItemView {
     };
     this.formBtn = bar.createEl("button", { text: i18n("intro") });
     this.formBtn.onclick = () => this.startIntro();
-    this.skipBtn = bar.createEl("button", { text: i18n("skip"), cls: "eh-skip" });
+    this.skipBtn = bar.createEl("button", { text: i18n("skip"), cls: "eh6-skip" });
     this.skipBtn.onclick = () => this.skipIntro();
     this.muteBtn = bar.createEl("button", { text: this.sound.muted ? i18n("soundOff") : i18n("soundOn") });
     this.muteBtn.onclick = () => {
@@ -2355,8 +2830,19 @@ class GalaxyView extends ItemView {
       this.camGoal = true;
       this.lastInput = performance.now();
     };
+    // v6: filtre, tidsmaskine, optagelse, og tilbage fra et solsystem
+    this.filterBtn = bar.createEl("button", { text: i18n("filter") });
+    this.filterBtn.onclick = () => this.toggleFilters();
+    this.timeBtn = bar.createEl("button", { text: i18n("time") });
+    this.timeBtn.onclick = () => this.toggleTime();
+    this.recBtn = bar.createEl("button", { text: i18n("record") });
+    this.recBtn.onclick = () => this.toggleRecord();
+    this.wholeBtn = bar.createEl("button", { text: i18n("whole"), cls: "eh6-skip" });
+    this.wholeBtn.onclick = () => this.closeSolar();
+    this.wholeBtn.style.display = "none";
+    this.updateFilterBtn();
     // Søgning: skriv for at markere noter, Enter flyver hen til den bedste
-    this.searchEl = bar.createEl("input", { cls: "eh-search", attr: { type: "search", placeholder: i18n("search"), spellcheck: "false" } });
+    this.searchEl = bar.createEl("input", { cls: "eh6-search", attr: { type: "search", placeholder: i18n("search"), spellcheck: "false" } });
     this.searchEl.addEventListener("input", () => this.onSearch());
     this.searchEl.addEventListener("keydown", (e) => {
       e.stopPropagation(); // Esc i søgefeltet skal ikke springe introen over
@@ -2367,24 +2853,25 @@ class GalaxyView extends ItemView {
         this.searchEl.blur();
       }
     });
-    bar.createSpan({ cls: "eh-hint", text: i18n("hint") });
+    bar.createSpan({ cls: "eh6-hint", text: i18n("hint") });
 
     // Lærrederne: rummet og det sorte hul tegnes af grafikkortet (WebGL)
     // nederst. Noter, links og tekst tegnes i 2D ovenpå
-    const stage = root.createDiv({ cls: "eh-stage" });
-    this.glCanvas = stage.createEl("canvas", { cls: "eh-gl" });
-    this.canvas = stage.createEl("canvas", { cls: "eh-canvas" });
+    const stage = root.createDiv({ cls: "eh6-stage" });
+    this.stageEl = stage;
+    this.glCanvas = stage.createEl("canvas", { cls: "eh6-gl" });
+    this.canvas = stage.createEl("canvas", { cls: "eh6-canvas" });
     this.ctx = this.canvas.getContext("2d");
     // Navnene på strømmene (tekst i HTML, så de kan læses oven på den lyse skive)
-    this.labelsEl = stage.createDiv({ cls: "eh-labels" });
+    this.labelsEl = stage.createDiv({ cls: "eh6-labels" });
     // Oven på rummet: info om noten, forklaring over strømmene, tal og scener
-    this.panel = stage.createDiv({ cls: "eh-panel" });
+    this.panel = stage.createDiv({ cls: "eh6-panel" });
     this.panel.style.display = "none";
-    this.hud = stage.createDiv({ cls: "eh-hud is-hidden" }); // vises først efter introen
+    this.hud = stage.createDiv({ cls: "eh6-hud is-hidden" }); // vises først efter introen
     this.uiShown = false;
-    this.legendEl = this.hud.createDiv({ cls: "eh-legend" });
-    this.statsEl = this.hud.createDiv({ cls: "eh-stats" });
-    this.scenesEl = stage.createDiv({ cls: "eh-scenes is-hidden" });
+    this.legendEl = this.hud.createDiv({ cls: "eh6-legend" });
+    this.statsEl = this.hud.createDiv({ cls: "eh6-stats" });
+    this.scenesEl = stage.createDiv({ cls: "eh6-scenes is-hidden" });
     this.makeScenes();
     this.onData = () => {
       this.buildLegend();
@@ -2397,7 +2884,7 @@ class GalaxyView extends ItemView {
       // ingen WebGL2: den gamle 2D-tegning bruges, alt på ét lærred
       this.glr = null;
       this.glCanvas.style.display = "none";
-      this.canvas.classList.remove("eh-add");
+      this.canvas.classList.remove("eh6-add");
       // jetstrålens billede laves med det samme (ellers hakker det, når de skydes ud)
       this.jetSprite2D();
     };
@@ -2405,7 +2892,7 @@ class GalaxyView extends ItemView {
       noGL();
     } else {
       // Noter, links og tekst lægger lys til rummet nedenunder (gør det aldrig mørkere)
-      this.canvas.classList.add("eh-add");
+      this.canvas.classList.add("eh6-add");
       this.glCanvas.addEventListener("webglcontextlost", (e) => {
         e.preventDefault();
         noGL();
@@ -2454,7 +2941,7 @@ class GalaxyView extends ItemView {
 
     // Genopbyg galaksen, når Obsidian har opdateret sine links
     this.registerEvent(
-      this.app.metadataCache.on("resolved", () => this.buildData())
+      this.app.metadataCache.on("resolved", () => this.scheduleBuild())
     );
 
     this.makeStars();
@@ -2473,6 +2960,8 @@ class GalaxyView extends ItemView {
     if (this.sound) this.sound.stopFormation();
     if (this.sound) this.sound.close();
     if (this.glr) this.glr.dispose();
+    if (this.sgl) this.sgl.dispose();
+    clearTimeout(this.buildTimer);
     if (this.resizeObserver) this.resizeObserver.disconnect();
   }
 
@@ -2498,14 +2987,42 @@ class GalaxyView extends ItemView {
     this.waveStart = -1e9;
   }
 
+  // Genopbyg, lidt efter at Obsidian har opdateret sine links. Mange ændringer
+  // lige efter hinanden (fx mens man skriver) samles til én genopbygning
+  scheduleBuild() {
+    clearTimeout(this.buildTimer);
+    const ms = (this.allCount || 0) > 3000 ? 1500 : 400;
+    this.buildTimer = setTimeout(() => {
+      this.buildTimer = null;
+      if (!this.closed) this.buildData();
+    }, ms);
+  }
+
+  // Hvornår noten blev skrevet: oprettet/created/date i toppen, ellers filens dato
+  birthOf(f, fm) {
+    for (const v of [fm.oprettet, fm.created, fm.date]) {
+      if (!v) continue;
+      const t = Date.parse(String(v));
+      if (!isNaN(t)) return t;
+    }
+    return (f.stat && (f.stat.ctime || f.stat.mtime)) || 0;
+  }
+
   buildData() {
     const cache = this.app.metadataCache;
     const resolved = cache.resolvedLinks || {};
     const files = this.app.vault.getMarkdownFiles();
+    const S = this.settings;
+    const now = performance.now();
+    // Den forrige galakse: noterne glider fra deres gamle plads, så intet hopper.
+    // Noter, der er skrevet, mens grafen er åben, fødes med et glimt
+    const prev = this.prevByFile;
+    const live = !!prev && !this.inIntro();
 
     // 1. Lav en node for hver note
-    const byPath = new Map();
-    const nodes = files.map((f) => {
+    const byFile = new Map();
+    const byPathAll = new Map();
+    const all = files.map((f) => {
       const fileCache = cache.getFileCache(f);
       const tags = fileCache ? getAllTags(fileCache) || [] : [];
       const fm = (fileCache && fileCache.frontmatter) || {};
@@ -2516,6 +3033,7 @@ class GalaxyView extends ItemView {
         tags: Array.from(new Set(tags)),
         tag: tags[0] || "",
         created: fm.oprettet || fm.created || fm.date || "",
+        birth: this.birthOf(f, fm),
         heads: fileCache && fileCache.headings ? fileCache.headings.length : 0,
         size: (f.stat && f.stat.size) || 0,
         mtime: (f.stat && f.stat.mtime) || 0,
@@ -2528,28 +3046,106 @@ class GalaxyView extends ItemView {
         px: undefined, // sættes første gang galaksen tegnes
         py: undefined,
       };
-      byPath.set(f.path, node);
+      const old = prev && prev.get(f);
+      if (old) {
+        node.born = old.born;
+        if (old.shown && old.px !== undefined) {
+          node.slx = old.px; // glider herfra til sin nye plads
+          node.sly = old.py;
+        } else if (live) node.fadeIn = now; // var skjult (filter): toner frem
+      } else if (live) {
+        node.born = now;
+      }
+      byFile.set(f, node);
+      byPathAll.set(f.path, node);
       return node;
     });
+    this.prevByFile = byFile;
+    this.allCount = all.length;
 
-    // 2. Find links og tæl, hvor mange forbindelser hver note har
-    const edges = [];
+    // 2. Alle links i vaulten. Nye links (siden sidst) lyser op et øjeblik
+    const pairs = [];
+    const keys = new Set();
+    const prevKeys = this.linkKeys;
+    const linkBorn = new Map();
     for (const src of Object.keys(resolved)) {
-      const a = byPath.get(src);
+      const a = byPathAll.get(src);
       if (!a) continue;
       for (const dst of Object.keys(resolved[src])) {
-        const b = byPath.get(dst);
+        const b = byPathAll.get(dst);
         if (!b || a === b) continue;
-        edges.push([a, b]);
-        a.degree++;
-        b.degree++;
-        a.outN++;
-        b.inN++;
+        const e = [a, b];
+        const k = src + "\n" + dst;
+        keys.add(k);
+        const was = this.linkBorn && this.linkBorn.get(k);
+        if (was && now - was < LINK_GLOW_MS) e.born = was;
+        else if (live && prevKeys && !prevKeys.has(k)) e.born = now;
+        if (e.born) linkBorn.set(k, e.born);
+        pairs.push(e);
       }
+    }
+    this.linkKeys = keys;
+    this.linkBorn = linkBorn;
+
+    // 3. Filtre (gemt i indstillingerne): skjul dagbog, kun ét tag, kun én mappe
+    const tagOK = (n, T) => n.tags.some((x) => x === T || x.startsWith(T + "/"));
+    let nodes = all.filter((n) => !(S.hideDaily && DAILY_RE.test(n.label)) && !(S.onlyTag && !tagOK(n, S.onlyTag)) && !(S.onlyFolder && !n.path.startsWith(S.onlyFolder + "/")));
+
+    // 4. Solsystem: én note i midten, dens naboer og naboernes naboer omkring
+    let solar = null;
+    if (this.solarPath) {
+      solar = byPathAll.get(this.solarPath) || null;
+      if (solar && !nodes.includes(solar)) solar = null;
+      if (!solar) this.solarPath = null;
+    }
+    if (solar) {
+      const inF = new Set(nodes);
+      const nb = new Map();
+      const join = (x, y) => {
+        let l = nb.get(x);
+        if (!l) nb.set(x, (l = new Set()));
+        l.add(y);
+      };
+      for (const [a, b] of pairs) {
+        if (!inF.has(a) || !inF.has(b)) continue;
+        join(a, b);
+        join(b, a);
+      }
+      solar.depth = 0;
+      const d1 = Array.from(nb.get(solar) || []).sort((x, y) => (nb.get(y) || []).size - (nb.get(x) || []).size).slice(0, SOLAR_MAX - 1);
+      for (const n of d1) n.depth = 1;
+      const d2s = new Set();
+      for (const x of d1) for (const y of nb.get(x) || []) if (y.depth === undefined) d2s.add(y);
+      const d2 = Array.from(d2s).sort((x, y) => (nb.get(y) || []).size - (nb.get(x) || []).size).slice(0, Math.max(0, SOLAR_MAX - 1 - d1.length));
+      for (const n of d2) n.depth = 2;
+      nodes = [solar].concat(d1, d2);
+    }
+    this.solar = solar;
+    for (const n of all) n.shown = false;
+    for (const n of nodes) n.shown = true;
+
+    // 5. Links mellem de viste noter, og hvor mange forbindelser hver note har
+    const byPath = new Map();
+    for (const n of nodes) byPath.set(n.path, n);
+    const edges = [];
+    for (const e of pairs) {
+      const a = e[0];
+      const b = e[1];
+      if (!a.shown || !b.shown) continue;
+      edges.push(e);
+      a.degree++;
+      b.degree++;
+      a.outN++;
+      b.inN++;
     }
 
     // 3. Sortér efter antal links: den mest forbundne note bliver centrum (det sorte hul)
     nodes.sort((p, q) => q.degree - p.degree || p.label.localeCompare(q.label));
+    if (solar) {
+      // i solsystemet er den valgte note midten (det sorte hul)
+      nodes.splice(nodes.indexOf(solar), 1);
+      nodes.unshift(solar);
+    }
     if (nodes.length > 0) nodes[0].ring = -1;
 
     // 4. Grupper efter mappe. En meget stor mappe deles i sine undermapper,
@@ -2612,6 +3208,11 @@ class GalaxyView extends ItemView {
         n.ci = Math.cos(inc);
         n.si = Math.sin(inc);
       }
+      if (solar && n.ring >= 0) {
+        // Solsystem: de direkte naboer kredser inderst, naboernes naboer længere ude
+        const dj = (h01(id + "s") - 0.5) * 2;
+        n.orbR = n.depth === 1 ? 15 + dj * 2.4 : 29 + dj * 4;
+      }
       n.omega = ((Math.PI * 2) / NODE_P0) * Math.pow(NODE_R0 / Math.max(6, n.orbR), 1.5); // radianer pr. sekund (Kepler)
       // Hvorfra noten flyver ind under introen (en retning i rummet)
       const u = h01(id + "u") * 2 - 1;
@@ -2626,9 +3227,33 @@ class GalaxyView extends ItemView {
       order.forEach((n, i) => (n.ring = Math.min(RINGS - 1, Math.floor((i / Math.max(1, order.length)) * RINGS))));
     }
 
+    // Solsystemet: strømmenes baner ligger, hvor deres noter kredser
+    for (const g of groups) {
+      if (!solar) {
+        g.Rs = null;
+        continue;
+      }
+      g.Rs = [];
+      if (g.nodes.some((n) => n.depth === 1)) g.Rs.push(15);
+      if (g.nodes.some((n) => n.depth === 2)) g.Rs.push(29);
+    }
     this.nodes = nodes;
     this.edges = edges;
     this.rings = RINGS;
+    this.newLinks = edges.filter((e) => e.born);
+    // Tidsmaskinen: fra den første til den sidste note
+    let t0 = Infinity;
+    let t1 = -Infinity;
+    for (const n of nodes) {
+      if (!n.birth) continue;
+      if (n.birth < t0) t0 = n.birth;
+      if (n.birth > t1) t1 = n.birth;
+    }
+    this.timeRange = t0 <= t1 ? [t0, t1] : null;
+    // Nye noter: en ring breder sig fra dem, og en lille klokke (højst én ad gangen)
+    const born = nodes.filter((n) => n.born === now);
+    for (const n of born.slice(0, 12)) this.pulses.push({ node: n, born: now, birth: true });
+    if (born.length && this.sound && !this.paused) this.sound.chime();
     // Obsidian bygger links om, mens man skriver: behold den valgte note
     const remap = (m) => (m && byPath.get(m.path)) || null;
     this.focus = remap(this.focus);
@@ -2650,19 +3275,23 @@ class GalaxyView extends ItemView {
   // en skrå bane om hullet, en farve (som tåger i rummet) og et navn
   makeGroups(nodes) {
     const N = Math.max(1, nodes.length);
+    // Strømme efter mappe, eller efter notens første tag (#emne/under virker som mapper)
+    const byTag = this.settings.groupBy === "tag";
+    const pathOf = byTag ? (n) => (n.tags[0] ? n.tags[0].replace(/^#/, "") + "/" : "") + n.label : (n) => n.path;
     const top = (p) => {
       const i = p.indexOf("/");
       return i < 0 ? "" : p.slice(0, i);
     };
     const count = new Map();
-    for (const n of nodes) count.set(top(n.path), (count.get(top(n.path)) || 0) + 1);
+    for (const n of nodes) count.set(top(pathOf(n)), (count.get(top(pathOf(n))) || 0) + 1);
     const keyOf = new Map();
     for (const n of nodes) {
-      const t = top(n.path);
+      const np = pathOf(n);
+      const t = top(np);
       let k = t;
       if (t && count.get(t) > Math.max(30, 0.25 * N)) {
         // stor mappe: brug undermappen (filer direkte i mappen bliver i den)
-        const parts = n.path.split("/");
+        const parts = np.split("/");
         if (parts.length > 2) k = parts[0] + "/" + parts[1];
       }
       keyOf.set(n, k);
@@ -2670,7 +3299,7 @@ class GalaxyView extends ItemView {
     const sub = new Map();
     for (const k of keyOf.values()) sub.set(k, (sub.get(k) || 0) + 1);
     // små undermapper hører til deres mappe igen
-    for (const [n, k] of keyOf) if (k.includes("/") && sub.get(k) < 4) keyOf.set(n, top(n.path));
+    for (const [n, k] of keyOf) if (k.includes("/") && sub.get(k) < 4) keyOf.set(n, top(pathOf(n)));
     let map = new Map();
     for (const n of nodes) {
       const k = keyOf.get(n);
@@ -2694,7 +3323,7 @@ class GalaxyView extends ItemView {
     const G = list.length;
     list.forEach((g, i) => {
       const k = g.key;
-      g.name = k === "\u0000andet" ? i18n("other") : k === "" ? i18n("root") : k.slice(k.lastIndexOf("/") + 1);
+      g.name = k === "\u0000andet" ? i18n("other") : k === "" ? i18n(byTag ? "noTag" : "root") : (byTag ? "#" : "") + k.slice(k.lastIndexOf("/") + 1);
       g.path = k.startsWith("\u0000") ? "" : k;
       g.color = NEB[i % NEB.length];
       const rank = byDeg.indexOf(g);
@@ -2997,6 +3626,7 @@ class GalaxyView extends ItemView {
       exposure: 0.58 * (F ? F.expo : 1),
       form: F,
       spin: 0,
+      kerr: this.kerr,
       inc: this.incR,
       az: this.camAz,
       f: fov,
@@ -3005,6 +3635,17 @@ class GalaxyView extends ItemView {
       gal,
       jet,
     });
+  }
+
+  kerrNow() {
+    const a = Math.min(KERR_MAX, Math.max(0, +this.settings.spin || 0));
+    const th = this.incR;
+    const c = this._kerr;
+    if (c && c.a === a && Math.abs(c.th - th) < 0.002) return c;
+    const K = kerrShadow(a, th);
+    K.th = th;
+    this._kerr = K;
+    return K;
   }
 
   // Holder billederne af hullet i passende skarphed. "Base" viser hele hullet.
@@ -3238,7 +3879,7 @@ class GalaxyView extends ItemView {
 
   resize() {
     const dpr = window.devicePixelRatio || 1;
-    const bar = this.contentEl.querySelector(".eh-bar");
+    const bar = this.contentEl.querySelector(".eh6-bar");
     const barH = bar ? bar.offsetHeight : 0;
     this.w = this.contentEl.clientWidth;
     this.h = Math.max(200, this.contentEl.clientHeight - barH);
@@ -3249,6 +3890,10 @@ class GalaxyView extends ItemView {
     if (this.glCanvas) {
       this.glCanvas.style.width = this.w + "px";
       this.glCanvas.style.height = this.h + "px";
+    }
+    if (this.starCanvas) {
+      this.starCanvas.style.width = this.w + "px";
+      this.starCanvas.style.height = this.h + "px";
     }
     this.dpr = dpr;
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -3306,8 +3951,9 @@ class GalaxyView extends ItemView {
     if (Z * ci < 0 && Math.abs(ci) > 0.02) {
       const tt = -Z / ci;
       const rho = Math.hypot(X + tt * ca * si, Y + tt * sa * si);
-      if (rho > BH_RIN * 0.8 && rho < BH_ROUT * 1.05) {
-        const e0 = Math.min(1, (rho - BH_RIN * 0.8) / (BH_RIN * 0.4));
+      const rin = this.kerr ? this.kerr.rin : BH_RIN;
+      if (rho > rin * 0.8 && rho < BH_ROUT * 1.05) {
+        const e0 = Math.min(1, (rho - rin * 0.8) / (rin * 0.4));
         const e1 = Math.min(1, Math.max(0, (BH_ROUT * 1.05 - rho) / (BH_ROUT * 0.65)));
         out.vis *= 1 - 0.82 * e0 * e1 * e1 * (this.formState ? this.formState.amount : 1);
       }
@@ -3331,8 +3977,20 @@ class GalaxyView extends ItemView {
       const fp = 1 + (4 / (r * r) + 23.562 / (r * r * r)) * dk;
       r = Math.max(BH_BC * 0.5, r - f / fp);
     }
-    out.x = cx + s * r * ux;
-    out.y = cy - s * r * uy;
+    // Roterende hul: billedet bøjes som på grafikkortet (fuldt for lys langt bagfra,
+    // mindre for noter tæt bag hullet, hvor lyset kun bøjes lidt)
+    const K = this.kerr && this.kerr.a > 0.005 ? this.kerr : null;
+    const km = K ? this._km || (this._km = [0, 0]) : null;
+    const wk = dk / (dk + 8);
+    let ix = r * ux;
+    let iy = r * uy;
+    if (K) {
+      kerrMap(K, ix, iy, km);
+      ix += (km[0] - ix) * wk;
+      iy += (km[1] - iy) * wk;
+    }
+    out.x = cx + s * ix;
+    out.y = cy - s * iy;
     out.vis *= Math.min(1, Math.max(0, (r / BH_BC - 1.02) / 0.08)); // skjult bag skyggen
     if (noGhost) return out; // spor o.l.: spejlbilledet bruges ikke (sparer tid)
     // Spejlbilledet på den modsatte side (kun hvis det ligger uden for skyggen):
@@ -3349,8 +4007,15 @@ class GalaxyView extends ItemView {
       const u = B / Math.sqrt(4 * dk); // afstand i forhold til Einstein-ringen
       const mu = (u * u + 2) / (2 * u * Math.sqrt(u * u + 4)) - 0.5; // hvor lyst spejlbilledet er
       out.ga = Math.min(1, Math.max(0, mu)) * 0.7;
-      out.gx = cx - s * lo * ux;
-      out.gy = cy + s * lo * uy;
+      let gx = -lo * ux;
+      let gy = -lo * uy;
+      if (K) {
+        kerrMap(K, gx, gy, km);
+        gx += (km[0] - gx) * wk;
+        gy += (km[1] - gy) * wk;
+      }
+      out.gx = cx + s * gx;
+      out.gy = cy - s * gy;
     }
     return out;
   }
@@ -4084,6 +4749,7 @@ class GalaxyView extends ItemView {
     const skipK = Math.min(1, Math.max(0, (t - this.skipFlash) / 450));
     const op = skipK < 1 ? String(skipK) : "";
     if (this.canvas.style.opacity !== op) this.canvas.style.opacity = op;
+    if (this.starCanvas && this.starCanvas.style.opacity !== op) this.starCanvas.style.opacity = op;
 
     if (!this.glr) {
       // Baggrund: næsten sort med et svagt violet skær
@@ -4174,6 +4840,10 @@ class GalaxyView extends ItemView {
     const drift = this.glr ? ((2.0 * Math.sin((gt * Math.PI * 2) / 150) + 0.6 * Math.sin((gt * Math.PI * 2) / 53)) * Math.PI) / 180 : 0;
     this.incR = Math.min(CAM_INC_MAX, Math.max(CAM_INC_MIN, this.camInc + drift));
 
+    // Det roterende hul (Kerr): skyggens form fra kameraets vinkel (bruges af både
+    // grafikkortet og 2D-tegningen, så noterne skjules bag den rigtige skygge)
+    this.kerr = this.glr ? this.kerrNow() : null;
+
     // Grafikkortet tegner rummet og hullet med det samme kamera
     if (this.glr) this.renderGL(t);
 
@@ -4188,11 +4858,25 @@ class GalaxyView extends ItemView {
     // Find nye positioner. Den trukne note følger musen direkte. De andre
     // glider blødt hen til deres bane, så de ikke hopper, når de slippes.
     // Under introen flyver noterne ind udefra og fanges i deres bane
+    this.stepTime(this.dt);
+    const tm = this.timeOn ? this.timeState() : null;
+    const glideK = Math.pow(0.9, Math.min(4, (this.dt || 16) / 16.7));
+    let shownNow = 0;
     for (const n of this.nodes) {
       const A = (n.arrNow = this.noteArrival(n, F));
       const p = this.place(n);
-      const lit = A ? A.lit : 1;
-      n.flash = A ? A.flash : 0;
+      let lit = A ? A.lit : 1;
+      let flash = A ? A.flash : 0;
+      // Nye noter fødes med et glimt, noter der vises igen (filter) toner frem,
+      // og i tidsmaskinen findes kun de noter, der var skrevet på den dato
+      if (n.born || n.fadeIn || tm) {
+        const L = this.lifeOf(n, t, tm);
+        lit *= L.lit;
+        flash = Math.max(flash, L.flash);
+      }
+      n.lv = lit;
+      n.flash = flash;
+      if (lit > 0.5) shownNow++;
       if (lit < 1) {
         p.vis *= lit;
         p.ga *= lit;
@@ -4204,9 +4888,21 @@ class GalaxyView extends ItemView {
         n.ox = (n.ox || 0) * 0.82;
         n.oy = (n.oy || 0) * 0.82;
       }
-      n.px = p.x + n.ox;
-      n.py = p.y + n.oy;
+      // Efter en genopbygning glider noten blødt fra sin gamle plads til den nye
+      if (n.slx !== undefined) {
+        n.gox = n.slx - p.x;
+        n.goy = n.sly - p.y;
+        n.slx = undefined;
+      }
+      if (n.gox || n.goy) {
+        n.gox *= glideK;
+        n.goy *= glideK;
+        if (Math.abs(n.gox) + Math.abs(n.goy) < 0.05) n.gox = n.goy = 0;
+      }
+      n.px = p.x + n.ox + (n.gox || 0);
+      n.py = p.y + n.oy + (n.goy || 0);
     }
+    this.shownNow = shownNow;
 
     // Links. De toner ud tæt på hullet, så de ikke dækker skiven som et
     // spindelvæv, og klippes væk inde i skyggen (intet lys slipper ud derfra)
@@ -4217,7 +4913,20 @@ class GalaxyView extends ItemView {
     if (this.glr) {
       ctx.beginPath();
       ctx.rect(-1e5, -1e5, 2e5, 2e5);
-      ctx.arc(hcx, hcy, hb * 1.04, 0, Math.PI * 2);
+      const K = this.kerr;
+      if (K && K.a > 0.005) {
+        // skyggen fra det roterende hul (flad i den ene side)
+        const sM = hb / BH_BC;
+        for (let k = 0; k < KERR_N; k++) {
+          const ps = -Math.PI + (2 * Math.PI * k) / KERR_N;
+          const R = K.R[k] * 1.04;
+          const x = hcx + (K.cx + Math.cos(ps) * R) * sM;
+          const y = hcy - Math.sin(ps) * R * sM;
+          if (k) ctx.lineTo(x, y);
+          else ctx.moveTo(x, y);
+        }
+        ctx.closePath();
+      } else ctx.arc(hcx, hcy, hb * 1.04, 0, Math.PI * 2);
       ctx.clip("evenodd");
     }
     const linkA = F ? F.links : 1; // linkene toner frem til sidst i introen
@@ -4225,10 +4934,18 @@ class GalaxyView extends ItemView {
       const r0 = hb * 1.15;
       const r1 = hb * 2.6;
       const NBK = 4;
-      const buckets = Array.from({ length: NBK }, () => []);
-      for (const e of this.edges) {
+      const buckets = this._linkBk || (this._linkBk = Array.from({ length: NBK }, () => []));
+      for (const list of buckets) list.length = 0;
+      // Rigtig mange links (store vaults): kun hver k'te tegnes, men lidt stærkere,
+      // så det svage net ser ens ud og ikke koster mere end ca. 12.000 links
+      const kE = Math.max(1, Math.ceil(this.edges.length / 12000));
+      const kEa = Math.pow(kE, 0.7);
+      const E = this.edges;
+      for (let ei = 0; ei < E.length; ei += kE) {
+        const e = E[ei];
         const a = e[0];
         const b = e[1];
+        if (a.lv < 0.3 || b.lv < 0.3) continue; // noten findes ikke (endnu) eller er ved at fødes
         // Linkets korteste afstand til hullets midte
         const dx = b.px - a.px;
         const dy = b.py - a.py;
@@ -4246,7 +4963,7 @@ class GalaxyView extends ItemView {
       ctx.lineWidth = 1 / this.zoom;
       buckets.forEach((list, i) => {
         if (!list.length) return;
-        ctx.strokeStyle = `rgba(120, 100, 90, ${(0.055 * linkA * (i + 1)) / NBK})`;
+        ctx.strokeStyle = `rgba(120, 100, 90, ${Math.min(1, (0.055 * linkA * kEa * (i + 1)) / NBK)})`;
         ctx.beginPath();
         for (const [a, b] of list) {
           ctx.moveTo(a.px, a.py);
@@ -4254,6 +4971,40 @@ class GalaxyView extends ItemView {
         }
         ctx.stroke();
       });
+    }
+
+    // Nye links (skrevet, mens grafen er åben): linket lyser op, og en gnist
+    // løber fra noten, der linker, til noten, der linkes til
+    if (this.newLinks && this.newLinks.length && linkA > 0) {
+      const spark = this.glowFor("#fff2dc");
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      ctx.lineWidth = 1.4 / this.zoom;
+      this.newLinks = this.newLinks.filter((e) => {
+        const age = t - e.born;
+        if (age > LINK_GLOW_MS) return false;
+        const a = e[0];
+        const b = e[1];
+        if (a.px === undefined || b.px === undefined) return true;
+        const k = 1 - age / LINK_GLOW_MS;
+        const al = k * k * Math.min(a.lv, b.lv) * linkA;
+        if (al <= 0.01) return true;
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = `rgba(255, 214, 160, ${0.75 * al})`;
+        ctx.beginPath();
+        ctx.moveTo(a.px, a.py);
+        ctx.lineTo(b.px, b.py);
+        ctx.stroke();
+        const u = age / 1400;
+        if (u < 1) {
+          const e2 = 1 - Math.pow(1 - u, 3);
+          const r = 9 / this.zoom;
+          ctx.globalAlpha = Math.min(1, 1.2 * (1 - u) + 0.2) * Math.min(a.lv, b.lv);
+          ctx.drawImage(spark, a.px + (b.px - a.px) * e2 - r, a.py + (b.py - a.py) * e2 - r, r * 2, r * 2);
+        }
+        return true;
+      });
+      ctx.restore();
     }
 
     // Forbindelser til den valgte stjerne (eller den under musen) lyser op
@@ -4290,6 +5041,17 @@ class GalaxyView extends ItemView {
       this.drawNebulae(F, w, h, hb);
       // Zoomer man ud, bliver stjernerne ikke helt så små som resten (ellers forsvinder de)
       const zc = Math.pow(Math.min(1, this.zoom), -0.75);
+      // Det, der ses af verden (stjerner uden for skærmen tegnes ikke)
+      const vx0 = -this.panX / this.zoom;
+      const vy0 = -this.panY / this.zoom;
+      const vx1 = (w - this.panX) / this.zoom;
+      const vy1 = (h - this.panY) / this.zoom;
+      // Mange noter: de almindelige stjerner samles og tegnes af grafikkortet i ét kald
+      const sgl = this.starLayer();
+      const Z = this.zoom;
+      const PX = this.panX;
+      const PY = this.panY;
+      if (sgl) sgl.begin(this.nodes.length * 2);
       for (const n of this.nodes) {
         if (n.ring < 0) continue; // centrum-noten er det sorte hul (hold musen over det)
         const pl = n.pl || { k: 1, vis: 1 };
@@ -4304,6 +5066,18 @@ class GalaxyView extends ItemView {
         const hl = this.hlGroup && n.group !== this.hlGroup && !bright ? 0.22 : 1; // en fremhævet strøm: de andre dæmpes
         const tw = (0.75 + 0.25 * Math.sin(t * 0.0015 + (n.tw || 0))) * vis * dim * hl;
         const glowR = size * (bright ? 9 : 5);
+        if (n.px + glowR < vx0 || n.px - glowR > vx1 || n.py + glowR < vy0 || n.py - glowR > vy1) continue;
+        if (!bright && fl <= 0.05 && n.degree < 14) {
+          // Langt de fleste stjerner: glød og kerne i ét færdigt billede (samme lys som
+          // før: gløden med 45 % og kernen med fuld styrke). Halverer arbejdet pr. stjerne
+          if (sgl) {
+            sgl.add(PX + n.px * Z, PY + n.py * Z, glowR * Z, tw, n.color);
+            continue;
+          }
+          ctx.globalAlpha = tw;
+          ctx.drawImage(this.starFor(n.color), n.px - glowR, n.py - glowR, glowR * 2, glowR * 2);
+          continue;
+        }
         // Gløden tegnes som et færdigt billede, så der ikke laves en ny gradient pr. stjerne pr. billede
         ctx.globalAlpha = Math.min(1, (0.45 + 0.35 * bright) * tw + 0.5 * fl);
         ctx.drawImage(this.glowFor(n.color), n.px - glowR, n.py - glowR, glowR * 2, glowR * 2);
@@ -4334,14 +5108,15 @@ class GalaxyView extends ItemView {
         const pl = n.pl;
         if (!pl || pl.ga < 0.02 || n === this.dragNode || Math.abs(n.ox) + Math.abs(n.oy) > 4) continue;
         const size = (1.1 + Math.min(n.degree, 12) * 0.18) * 0.6 * zc;
-        ctx.globalAlpha = 0.45 * pl.ga;
-        ctx.drawImage(this.glowFor(n.color), pl.gx - size * 4, pl.gy - size * 4, size * 8, size * 8);
+        if (pl.gx + size * 4 < vx0 || pl.gx - size * 4 > vx1 || pl.gy + size * 4 < vy0 || pl.gy - size * 4 > vy1) continue;
+        if (sgl) {
+          sgl.add(PX + pl.gx * Z, PY + pl.gy * Z, size * 4 * Z, Math.min(1, pl.ga), n.color);
+          continue;
+        }
         ctx.globalAlpha = pl.ga;
-        ctx.fillStyle = "#ffffff";
-        ctx.beginPath();
-        ctx.arc(pl.gx, pl.gy, size * 0.45, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.drawImage(this.starFor(n.color), pl.gx - size * 4, pl.gy - size * 4, size * 8, size * 8);
       }
+      if (sgl) sgl.end(w, h, this.dpr);
       // Søgning: ringe om de noter, der passer
       if (this.matchSet && this.matches && this.matches.length) {
         const pr = 0.5 + 0.5 * Math.sin(t * 0.006);
@@ -4357,6 +5132,10 @@ class GalaxyView extends ItemView {
         ctx.globalAlpha = 1;
       }
       ctx.restore();
+    } else if (this.sgl && this.sglDirty) {
+      // introen, før noterne er fanget: grafikkortets stjernelag tømmes
+      this.sgl.clear();
+      this.sglDirty = false;
     }
 
     // Glimt, trykbølger og gnister, når noterne tændes og fanges (kun i introen)
@@ -4394,12 +5173,16 @@ class GalaxyView extends ItemView {
     ctx.globalCompositeOperation = "lighter";
     this.pulses = this.pulses.filter((p) => {
       const age = t - p.born;
-      if (age > 700) return false;
-      const k = age / 700;
+      const life = p.birth ? 1600 : 700; // en ny note: større og langsommere ring
+      if (age > life) return false;
+      const k = age / life;
+      const x = p.node ? p.node.px : p.x;
+      const y = p.node ? p.node.py : p.y;
+      if (x === undefined) return true;
       ctx.strokeStyle = `rgba(255, 220, 160, ${0.8 * (1 - k)})`;
-      ctx.lineWidth = 2 * (1 - k) + 0.5;
+      ctx.lineWidth = (2 * (1 - k) + 0.5) / (p.birth ? this.zoom : 1);
       ctx.beginPath();
-      ctx.arc(p.x, p.y, 4 + 60 * k, 0, Math.PI * 2);
+      ctx.arc(x, y, p.birth ? (5 + 110 * (1 - Math.pow(1 - k, 2))) / this.zoom : 4 + 60 * k, 0, Math.PI * 2);
       ctx.stroke();
       return true;
     });
@@ -4493,6 +5276,8 @@ class GalaxyView extends ItemView {
       if (this.hud) this.hud.toggleClass("is-hidden", !showUI);
       if (this.scenesEl) this.scenesEl.toggleClass("is-hidden", !showUI);
     }
+    // Optagelse: lagene lægges sammen nu, mens billedet er helt nyt
+    if (this.rec) this.recFrame();
   }
 
   // Spor efter noterne, mens de flyver ind under introen: hvor noten var
@@ -4771,16 +5556,23 @@ class GalaxyView extends ItemView {
     X.setTransform(this.zoom * q, 0, 0, this.zoom * q, this.panX * q, this.panY * q);
     this.drawTracks(arrA, X);
     let drawn = this.settings.layout === "sphere" ? 0 : 1;
+    // Mange noter: kun hver k'te note får sin egen tåge, men den er større og lyser
+    // lidt mere, så skyen bliver lige så blød. Så koster tågerne næsten det samme
+    // med 300 og med 20.000 noter
+    const kN = Math.max(1, Math.ceil(this.nodes.length / 320));
+    const kR = Math.min(2.2, Math.pow(kN, 0.3));
+    const kA = Math.pow(kN, 0.55);
     for (const n of this.nodes) {
       if (n.ring < 0 || !n.group || n.degree === 0) continue;
+      if (kN > 1 && n.idx % kN) continue;
       const pl = n.pl;
       if (!pl || pl.vis <= 0.02) continue;
       // Foran det lysende hul dæmpes tågerne, så hullet står rent
       const dh = Math.hypot(n.px - w / 2, n.py - h / 2) / hb;
       const dim = 0.25 + 0.75 * Math.min(1, Math.max(0, (dh - 1.3) / 1.8));
       const sel = (hot && hot.group === n.group ? 1.8 : 1) * (this.hlGroup ? (this.hlGroup === n.group ? 2 : 0.3) : 1);
-      const R = (2.2 + 1.2 * ((n.tw * 7) % 1)) * sM * Math.min(1.4, pl.k);
-      X.globalAlpha = Math.min(1, 0.15 * pl.vis * dim * sel * arrA * zc);
+      const R = (2.2 + 1.2 * ((n.tw * 7) % 1)) * sM * Math.min(1.4, pl.k) * kR;
+      X.globalAlpha = Math.min(1, 0.15 * kA * pl.vis * dim * sel * arrA * zc);
       X.drawImage(this.nebulaFor(n.group.color, n.idx % 3), n.px - R, n.py - R, R * 2, R * 2);
       drawn++;
     }
@@ -4804,11 +5596,11 @@ class GalaxyView extends ItemView {
     el.empty();
     const groups = this.settings.layout === "sphere" ? [] : this.groups || [];
     for (const g of groups) {
-      const row = el.createDiv({ cls: "eh-leg" + (this.hlGroup === g ? " is-on" : "") });
-      const dot = row.createSpan({ cls: "eh-dot" });
+      const row = el.createDiv({ cls: "eh6-leg" + (this.hlGroup === g ? " is-on" : "") });
+      const dot = row.createSpan({ cls: "eh6-dot" });
       dot.style.background = g.color;
-      row.createSpan({ cls: "eh-leg-name", text: g.name });
-      row.createSpan({ cls: "eh-leg-n", text: String(g.nodes.length) });
+      row.createSpan({ cls: "eh6-leg-name", text: g.name });
+      row.createSpan({ cls: "eh6-leg-n", text: String(g.nodes.length) });
       row.onclick = () => {
         this.hlGroup = this.hlGroup === g ? null : g;
         this.lastInput = performance.now();
@@ -4820,7 +5612,10 @@ class GalaxyView extends ItemView {
     const center = this.nodes && this.nodes[0];
     this.statsEl.empty();
     this.statsEl.createDiv({ text: i18n("stats", st.notes || 0, st.links || 0, st.tags || 0, groups.length || 0) });
-    if (center) this.statsEl.createDiv({ cls: "eh-stats-hole", text: i18n("hole", center.label) });
+    if (this.solar) this.statsEl.createDiv({ cls: "eh6-stats-hole", text: i18n("solarOf", this.solar.label) });
+    else if (center) this.statsEl.createDiv({ cls: "eh6-stats-hole", text: i18n("hole", center.label) });
+    if (!this.solar && (st.notes || 0) < (this.allCount || 0)) this.statsEl.createDiv({ text: i18n("shownOf", st.notes || 0, this.allCount) });
+    if (this.wholeBtn) this.wholeBtn.style.display = this.solar ? "" : "none";
     this.panelNote = undefined; // tegn panelet igen med de nye tal
   }
 
@@ -4838,19 +5633,19 @@ class GalaxyView extends ItemView {
     }
     el.style.display = "";
     el.empty();
-    const head = el.createDiv({ cls: "eh-p-head" });
+    const head = el.createDiv({ cls: "eh6-p-head" });
     if (n.group) {
-      const dot = head.createSpan({ cls: "eh-dot" });
+      const dot = head.createSpan({ cls: "eh6-dot" });
       dot.style.background = n.group.color;
     }
-    head.createSpan({ cls: "eh-p-group", text: n.ring < 0 ? i18n("holeNote") : n.group ? n.group.name : "" });
-    el.createDiv({ cls: "eh-p-title", text: n.label });
+    head.createSpan({ cls: "eh6-p-group", text: n.ring < 0 ? i18n("holeNote") : n.group ? n.group.name : "" });
+    el.createDiv({ cls: "eh6-p-title", text: n.label });
     const folder = n.path.includes("/") ? n.path.slice(0, n.path.lastIndexOf("/")) : i18n("root");
-    el.createDiv({ cls: "eh-p-path", text: folder });
-    const grid = el.createDiv({ cls: "eh-p-grid" });
+    el.createDiv({ cls: "eh6-p-path", text: folder });
+    const grid = el.createDiv({ cls: "eh6-p-grid" });
     const row = (k, v) => {
-      grid.createSpan({ cls: "eh-p-k", text: k });
-      grid.createSpan({ cls: "eh-p-v", text: v });
+      grid.createSpan({ cls: "eh6-p-k", text: k });
+      grid.createSpan({ cls: "eh6-p-v", text: v });
     };
     row(i18n("linksOut"), String(n.outN));
     row(i18n("linksIn"), String(n.inN));
@@ -4869,8 +5664,8 @@ class GalaxyView extends ItemView {
     else if (n.created) row(i18n("created"), String(n.created));
     if (n.mtime) row(i18n("modified"), day(new Date(n.mtime)));
     if (n.tags && n.tags.length) {
-      const tg = el.createDiv({ cls: "eh-p-tags" });
-      for (const t of n.tags.slice(0, 8)) tg.createSpan({ cls: "eh-tag", text: t });
+      const tg = el.createDiv({ cls: "eh6-p-tags" });
+      for (const t of n.tags.slice(0, 8)) tg.createSpan({ cls: "eh6-tag", text: t });
     }
     // De mest forbundne naboer: klik for at flyve derhen
     const nb = new Set();
@@ -4880,16 +5675,20 @@ class GalaxyView extends ItemView {
     }
     const near = Array.from(nb).sort((p, q) => q.degree - p.degree).slice(0, 6);
     if (near.length) {
-      el.createDiv({ cls: "eh-p-sub", text: i18n("connected") });
-      const list = el.createDiv({ cls: "eh-p-links" });
+      el.createDiv({ cls: "eh6-p-sub", text: i18n("connected") });
+      const list = el.createDiv({ cls: "eh6-p-links" });
       for (const m of near) {
-        const a = list.createEl("button", { cls: "eh-chip", text: m.label });
+        const a = list.createEl("button", { cls: "eh6-chip", text: m.label });
         a.onclick = () => this.focusNote(m);
       }
     }
-    const btns = el.createDiv({ cls: "eh-p-btns" });
-    const open = btns.createEl("button", { cls: "eh-btn-main", text: i18n("openNote") });
+    const btns = el.createDiv({ cls: "eh6-p-btns" });
+    const open = btns.createEl("button", { cls: "eh6-btn-main", text: i18n("openNote") });
     open.onclick = () => this.app.workspace.openLinkText(n.path, "", false);
+    if (!(this.solar && n === this.solar)) {
+      const sol = btns.createEl("button", { text: i18n("solar") });
+      sol.onclick = () => this.openSolar(n.path);
+    }
     if (this.focus) {
       const close = btns.createEl("button", { text: i18n("back") });
       close.onclick = () => {
@@ -4897,6 +5696,353 @@ class GalaxyView extends ItemView {
         this.zoomT = this.zoomBack || 1;
         this.panelNote = undefined;
       };
+    }
+  }
+
+  // ---------- v6: filtre, solsystem, tidsmaskine og optagelse ----------
+
+  notice(text) {
+    if (obsidian.Notice) new obsidian.Notice(text);
+  }
+
+  // Filterknappen viser, hvor mange filtre der er slået til
+  updateFilterBtn() {
+    const S = this.settings;
+    const k = (S.hideDaily ? 1 : 0) + (S.onlyTag ? 1 : 0) + (S.onlyFolder ? 1 : 0) + (S.groupBy === "tag" ? 1 : 0);
+    if (this.filterBtn) {
+      this.filterBtn.setText(k ? i18n("filterN", k) : i18n("filter"));
+      this.filterBtn.toggleClass("is-on", !!k);
+    }
+  }
+
+  // Lille panel under knapbaren: skjul dagbog, kun ét tag, kun én mappe,
+  // og om strømmene følger mapper eller tags. Gemmes i indstillingerne
+  toggleFilters() {
+    if (this.filterEl) {
+      this.filterEl.remove();
+      this.filterEl = null;
+      return;
+    }
+    const S = this.settings;
+    const el = (this.filterEl = this.stageEl.createDiv({ cls: "eh6-filters" }));
+    el.createDiv({ cls: "eh6-f-title", text: i18n("f_title") });
+    const apply = () => {
+      if (this.plugin) this.plugin.saveSettings();
+      this.buildData();
+      this.updateFilterBtn();
+    };
+    const lab = el.createEl("label", { cls: "eh6-f-row eh6-f-check" });
+    const cb = lab.createEl("input", { attr: { type: "checkbox" } });
+    cb.checked = !!S.hideDaily;
+    lab.createSpan({ text: i18n("f_daily") });
+    cb.onchange = () => {
+      S.hideDaily = cb.checked;
+      apply();
+    };
+    const pick = (label, opts, value, on) => {
+      const row = el.createDiv({ cls: "eh6-f-row" });
+      row.createSpan({ cls: "eh6-f-k", text: label });
+      const sel = row.createEl("select", { cls: "dropdown eh6-f-sel" });
+      for (const [v, t] of opts) {
+        const o = sel.createEl("option", { text: t });
+        o.value = v;
+      }
+      sel.value = value;
+      sel.onchange = () => on(sel.value);
+    };
+    // Tags og mapper i hele vaulten, de største først
+    const all = this.prevByFile ? Array.from(this.prevByFile.values()) : this.nodes;
+    const tagN = new Map();
+    const dirN = new Map();
+    for (const n of all) {
+      for (const t of n.tags) tagN.set(t, (tagN.get(t) || 0) + 1);
+      const parts = n.path.split("/");
+      for (let i = 1; i < parts.length && i <= 2; i++) {
+        const d = parts.slice(0, i).join("/");
+        dirN.set(d, (dirN.get(d) || 0) + 1);
+      }
+    }
+    const top = (m, cur) => {
+      const l = Array.from(m).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 150);
+      if (cur && !m.has(cur)) l.unshift([cur, 0]);
+      return l.map(([k, c]) => [k, `${k} (${c})`]);
+    };
+    pick(i18n("f_tag"), [["", i18n("f_allTags")]].concat(top(tagN, S.onlyTag)), S.onlyTag || "", (v) => {
+      S.onlyTag = v;
+      apply();
+    });
+    pick(i18n("f_folder"), [["", i18n("f_allFolders")]].concat(top(dirN, S.onlyFolder)), S.onlyFolder || "", (v) => {
+      S.onlyFolder = v;
+      apply();
+    });
+    pick(i18n("f_group"), [["folder", i18n("g_folder")], ["tag", i18n("g_tag")]], S.groupBy === "tag" ? "tag" : "folder", (v) => {
+      S.groupBy = v;
+      apply();
+    });
+    const clr = el.createEl("button", { cls: "eh6-f-clear", text: i18n("f_clear") });
+    clr.onclick = () => {
+      S.hideDaily = false;
+      S.onlyTag = "";
+      S.onlyFolder = "";
+      S.groupBy = "folder";
+      apply();
+      this.toggleFilters();
+      this.toggleFilters();
+    };
+  }
+
+  // Solsystem: noten bliver det sorte hul, dens naboer kredser inderst og
+  // naboernes naboer længere ude. Resten af vaulten skjules, til man går tilbage
+  openSolar(path) {
+    if (this.inIntro()) this.skipIntro();
+    this.solarPath = path;
+    this.focus = null;
+    this.hovered = null;
+    this.hlGroup = null;
+    this.buildData();
+    this.solarView();
+  }
+
+  closeSolar() {
+    if (!this.solarPath && !this.solar) return;
+    this.solarPath = null;
+    this.focus = null;
+    this.hovered = null;
+    this.buildData();
+    this.solarView();
+  }
+
+  // Kameraet tilbage til startvisningen efter et skift
+  solarView() {
+    this.tour = null;
+    this.markScene(-1);
+    this.introCam = false;
+    this.zoomT = 1;
+    this.vAz = 0;
+    this.vInc = 0;
+    this.camGoal = true;
+    this.lastInput = performance.now();
+    this.panelNote = undefined;
+  }
+
+  // Tidsmaskinen: noterne fødes i den rækkefølge, de blev skrevet.
+  // Afspilningen går jævnt frem gennem noterne (ikke gennem kalenderen), så
+  // lange pauser uden noter ikke bliver kedelige. Datoen vises undervejs
+  toggleTime() {
+    if (this.timeOn) {
+      this.closeTime();
+      return;
+    }
+    if (!this.timeRange) {
+      this.notice(i18n("noDates"));
+      return;
+    }
+    if (this.inIntro()) this.skipIntro();
+    this.timeOn = true;
+    this.timeU = 0;
+    this.timePlaying = true;
+    this.timeBtn.toggleClass("is-on", true);
+    const el = (this.timeEl = this.stageEl.createDiv({ cls: "eh6-time" }));
+    this.timePlayBtn = el.createEl("button", { text: i18n("tpause") });
+    this.timePlayBtn.onclick = () => {
+      if (!this.timePlaying && this.timeU >= 1) this.timeU = 0;
+      this.timePlaying = !this.timePlaying;
+      this.timePlayBtn.setText(this.timePlaying ? i18n("tpause") : i18n("play"));
+    };
+    this.timeSlider = el.createEl("input", { cls: "eh6-time-range", attr: { type: "range", min: "0", max: "1000", step: "1" } });
+    this.timeSlider.value = "0";
+    this.timeSlider.addEventListener("input", () => {
+      this.timeU = +this.timeSlider.value / 1000;
+      this.timePlaying = false;
+      this.timePlayBtn.setText(i18n("play"));
+    });
+    this.timeLabel = el.createSpan({ cls: "eh6-time-label" });
+    const close = el.createEl("button", { text: i18n("close") });
+    close.onclick = () => this.closeTime();
+    if (this.scenesEl) this.scenesEl.addClass("eh6-under-time");
+  }
+
+  closeTime() {
+    if (!this.timeOn) return;
+    this.timeOn = false;
+    this.timePlaying = false;
+    const now = performance.now();
+    // de noter, der ikke var født endnu, toner frem
+    for (const n of this.nodes) if (n.lv !== undefined && n.lv < 1) n.fadeIn = now;
+    if (this.timeEl) this.timeEl.remove();
+    this.timeEl = null;
+    if (this.timeBtn) this.timeBtn.toggleClass("is-on", false);
+    if (this.scenesEl) this.scenesEl.removeClass("eh6-under-time");
+  }
+
+  // Noterne i den rækkefølge, de blev skrevet (bygges, når galaksen bygges)
+  timeOrder() {
+    if (this._tOrd && this._tOrd.nodes === this.nodes) return this._tOrd;
+    const list = this.nodes.filter((n) => n.ring >= 0).sort((a, b) => (a.birth || 0) - (b.birth || 0) || a.path.localeCompare(b.path));
+    const N = Math.max(1, list.length);
+    list.forEach((n, i) => (n.trank = i / N));
+    this._tOrd = { nodes: this.nodes, list, N };
+    return this._tOrd;
+  }
+
+  timeState() {
+    const o = this.timeOrder();
+    const st = this._tm || (this._tm = { t: 0, u: 0, fade: 0 });
+    st.fade = Math.max(1.5 / o.N, 0.012);
+    st.u = (this.timeU || 0) * (1 + st.fade);
+    st.t = Infinity;
+    return st;
+  }
+
+  // Én gang pr. billede: afspil og vis datoen
+  stepTime(dt) {
+    if (!this.timeOn) return;
+    const o = this.timeOrder();
+    if (this.timePlaying && !this.paused) {
+      const ms = Math.min(30000, Math.max(8000, o.N * 60));
+      this.timeU = Math.min(1, (this.timeU || 0) + (dt || 16) / ms);
+      if (this.timeU >= 1) {
+        this.timePlaying = false;
+        if (this.timePlayBtn) this.timePlayBtn.setText(i18n("play"));
+      }
+    }
+    const v = String(Math.round((this.timeU || 0) * 1000));
+    if (this.timeSlider && this.timeSlider.value !== v && document.activeElement !== this.timeSlider) this.timeSlider.value = v;
+    const k = Math.min(o.list.length - 1, Math.floor((this.timeU || 0) * o.list.length));
+    const nb = k >= 0 ? o.list[k].birth : 0;
+    const day = nb ? new Date(nb).toLocaleDateString(locale(), { day: "numeric", month: "short", year: "numeric" }) : "";
+    const txt = i18n("timeNotes", day, Math.max(0, (this.shownNow || 0)));
+    if (this.timeLabel && this.timeLabel._t !== txt) {
+      this.timeLabel._t = txt;
+      this.timeLabel.setText(txt);
+    }
+  }
+
+  // Optag 10 sekunder af grafen som video. Rummet, stjernerne, noterne og
+  // navnene lægges sammen på ét lærred, der optages. Videoen gemmes i vaulten
+  toggleRecord() {
+    if (this.rec) {
+      this.stopRecord();
+      return;
+    }
+    const C = document.createElement("canvas");
+    const k = Math.min(this.dpr || 1, 1920 / Math.max(1, this.w));
+    C.width = Math.max(2, Math.round(this.w * k) & ~1);
+    C.height = Math.max(2, Math.round(this.h * k) & ~1);
+    if (!C.captureStream || typeof MediaRecorder === "undefined") {
+      this.notice(i18n("recFail"));
+      return;
+    }
+    const types = ["video/mp4;codecs=avc1.42E01E", "video/mp4", "video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"];
+    const type = types.find((x) => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(x)) || "";
+    let mr;
+    try {
+      const stream = C.captureStream(30);
+      mr = new MediaRecorder(stream, type ? { mimeType: type, videoBitsPerSecond: 12000000 } : undefined);
+    } catch (e) {
+      this.notice(i18n("recFail"));
+      return;
+    }
+    const chunks = [];
+    const rec = (this.rec = { C, X: C.getContext("2d"), mr, t0: performance.now(), k, chunks, type: mr.mimeType || type || "video/webm", left: "" });
+    mr.ondataavailable = (e) => {
+      if (e.data && e.data.size) chunks.push(e.data);
+    };
+    mr.onstop = () => {
+      const blob = new Blob(chunks, { type: rec.type });
+      this.saveVideo(blob, rec.type.includes("mp4") ? "mp4" : "webm");
+    };
+    this.recFrame();
+    mr.start(1000);
+    this.recBtn.toggleClass("is-on", true);
+  }
+
+  stopRecord() {
+    const r = this.rec;
+    if (!r) return;
+    this.rec = null;
+    try {
+      if (r.mr.state !== "inactive") r.mr.stop();
+    } catch (e) {
+      /* allerede stoppet */
+    }
+    if (this.recBtn) {
+      this.recBtn.setText(i18n("record"));
+      this.recBtn.toggleClass("is-on", false);
+    }
+  }
+
+  // Sidst i hvert billede: læg lagene sammen på optagelsens lærred
+  recFrame() {
+    const r = this.rec;
+    if (!r) return;
+    const left = REC_MS - (performance.now() - r.t0);
+    if (left <= 0) {
+      this.stopRecord();
+      return;
+    }
+    const X = r.X;
+    const W = r.C.width;
+    const H = r.C.height;
+    X.setTransform(1, 0, 0, 1, 0, 0);
+    X.globalAlpha = 1;
+    X.globalCompositeOperation = "source-over";
+    X.fillStyle = "#000";
+    X.fillRect(0, 0, W, H);
+    if (this.glr) X.drawImage(this.glCanvas, 0, 0, W, H);
+    X.globalCompositeOperation = this.glr ? "lighter" : "source-over";
+    if (this.starCanvas && this.sglDirty) X.drawImage(this.starCanvas, 0, 0, W, H);
+    X.drawImage(this.canvas, 0, 0, W, H);
+    // Strømmenes navne (de er HTML, så de tegnes her som tekst)
+    X.globalCompositeOperation = "source-over";
+    X.setTransform(W / this.w, 0, 0, H / this.h, 0, 0);
+    X.font = "600 11px " + getComputedStyle(this.contentEl).fontFamily;
+    X.textBaseline = "middle";
+    for (const [g, el] of this._labEls || []) {
+      if (el._hid || !el._t) continue;
+      const m = /translate\((-?[\d.]+)px, (-?[\d.]+)px\)/.exec(el._t);
+      if (!m) continue;
+      const x = +m[1] + 3;
+      const y = +m[2] + 8;
+      X.globalAlpha = +(el._o || 1);
+      X.fillStyle = g.color;
+      X.beginPath();
+      X.arc(x + 3, y, 3, 0, Math.PI * 2);
+      X.fill();
+      X.shadowColor = "rgba(0, 0, 0, 0.9)";
+      X.shadowBlur = 6;
+      X.fillStyle = "#eee3d6";
+      X.fillText(g.name + "  " + g.nodes.length, x + 12, y);
+      X.shadowBlur = 0;
+    }
+    X.globalAlpha = 1;
+    const sec = String(Math.ceil(left / 1000));
+    if (r.left !== sec) {
+      r.left = sec;
+      this.recBtn.setText(i18n("recording", sec));
+    }
+  }
+
+  async saveVideo(blob, ext) {
+    try {
+      const buf = await blob.arrayBuffer();
+      const d = new Date();
+      const p2 = (x) => String(x).padStart(2, "0");
+      const name = `Event Horizon ${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}.${p2(d.getMinutes())}.${p2(d.getSeconds())}.${ext}`;
+      let path = name;
+      const fm = this.app.fileManager;
+      if (fm && typeof fm.getAvailablePathForAttachment === "function") {
+        try {
+          path = await fm.getAvailablePathForAttachment(name, "");
+        } catch (e) {
+          path = name;
+        }
+      }
+      await this.app.vault.createBinary(path, buf);
+      this.notice(i18n("saved", path));
+    } catch (e) {
+      console.error("Event Horizon: could not save the video", e);
+      this.notice(i18n("recFail"));
     }
   }
 
@@ -4993,41 +6139,51 @@ class GalaxyView extends ItemView {
       const sO = Math.sin(g.node);
       let best = -1;
       let bestK = 0;
-      for (let i = 0; i <= NP; i++) {
-        const th = (i / NP) * Math.PI * 2;
-        const x = Math.cos(th) * g.R;
-        const y = Math.sin(th) * g.R;
-        const yi = y * ci;
-        this.project(x * cO - yi * sO, x * sO + yi * cO, y * si, P, true);
-        xs[i] = P.x;
-        ys[i] = P.y;
-        vs[i] = P.vis;
-        if (P.vis > 0.9 && P.k > bestK && Math.hypot(P.x - this.w / 2, P.y - this.h / 2) > this.holeBase() * 1.6) {
-          bestK = P.k;
-          best = i;
-        }
-      }
+      let bx = 0;
+      let by = 0;
       const sel = (hot && hot.group === g) || this.hlGroup === g;
       const off = this.hlGroup && !sel ? 0.35 : 1;
-      // to strøg: en bred, blød glød (på lærredet i halv opløsning) og en tynd, skarp linje
-      for (const [lw, a, c] of sel ? [[5, 0.08, X], [1.4, 0.5, ctx]] : [[4, 0.035, X], [1, 0.11, ctx]]) {
-        c.strokeStyle = g.color;
-        c.globalAlpha = a * arrA * off;
-        c.lineWidth = lw / Math.sqrt(z);
-        c.beginPath();
-        let pen = false;
+      // Solsystemet: to baner pr. strøm (naboerne inderst, naboernes naboer yderst)
+      for (const R of g.Rs || [g.R]) {
+        best = -1;
         for (let i = 0; i <= NP; i++) {
-          if (vs[i] < 0.5) {
-            pen = false;
-            continue;
+          const th = (i / NP) * Math.PI * 2;
+          const x = Math.cos(th) * R;
+          const y = Math.sin(th) * R;
+          const yi = y * ci;
+          this.project(x * cO - yi * sO, x * sO + yi * cO, y * si, P, true);
+          xs[i] = P.x;
+          ys[i] = P.y;
+          vs[i] = P.vis;
+          if (P.vis > 0.9 && P.k > bestK && Math.hypot(P.x - this.w / 2, P.y - this.h / 2) > this.holeBase() * 1.6) {
+            bestK = P.k;
+            best = i;
           }
-          if (pen) c.lineTo(xs[i], ys[i]);
-          else c.moveTo(xs[i], ys[i]);
-          pen = true;
         }
-        c.stroke();
+        // to strøg: en bred, blød glød (på lærredet i halv opløsning) og en tynd, skarp linje
+        for (const [lw, a, c] of sel ? [[5, 0.08, X], [1.4, 0.5, ctx]] : [[4, 0.035, X], [1, 0.11, ctx]]) {
+          c.strokeStyle = g.color;
+          c.globalAlpha = a * arrA * off;
+          c.lineWidth = lw / Math.sqrt(z);
+          c.beginPath();
+          let pen = false;
+          for (let i = 0; i <= NP; i++) {
+            if (vs[i] < 0.5) {
+              pen = false;
+              continue;
+            }
+            if (pen) c.lineTo(xs[i], ys[i]);
+            else c.moveTo(xs[i], ys[i]);
+            pen = true;
+          }
+          c.stroke();
+        }
+        if (best >= 0) {
+          bx = xs[best];
+          by = ys[best];
+        }
       }
-      if (best >= 0 && (labA > 0 || sel)) this.trackLabels.push({ g, x: xs[best], y: ys[best], a: sel ? 1 : labA });
+      if (bestK > 0 && (labA > 0 || sel)) this.trackLabels.push({ g, x: bx, y: by, a: sel ? 1 : labA });
     }
     ctx.globalAlpha = 1;
     X.globalAlpha = 1;
@@ -5048,11 +6204,11 @@ class GalaxyView extends ItemView {
     for (const l of L) {
       let el = els.get(l.g);
       if (!el) {
-        el = box.createDiv({ cls: "eh-lab" });
-        const dot = el.createSpan({ cls: "eh-dot" });
+        el = box.createDiv({ cls: "eh6-lab" });
+        const dot = el.createSpan({ cls: "eh6-dot" });
         dot.style.background = l.g.color;
-        el.createSpan({ cls: "eh-lab-name", text: l.g.name });
-        el.createSpan({ cls: "eh-lab-n", text: String(l.g.nodes.length) });
+        el.createSpan({ cls: "eh6-lab-name", text: l.g.name });
+        el.createSpan({ cls: "eh6-lab-n", text: String(l.g.nodes.length) });
         el._w = 0;
         el._t = "";
         el._o = "";
@@ -5086,6 +6242,119 @@ class GalaxyView extends ItemView {
         el.style.display = "none";
       }
     }
+  }
+
+  // Stjerne som ét færdigt billede: gløden (45 %) og en hvid kerne (11 % af radius),
+  // lagt sammen som lys. Tegnes med stjernens lysstyrke som gennemsigtighed
+  starFor(color) {
+    if (!this.starCache) this.starCache = new Map();
+    let c = this.starCache.get(color);
+    if (!c) {
+      const S = 128;
+      c = document.createElement("canvas");
+      c.width = c.height = S;
+      const g = c.getContext("2d");
+      g.globalCompositeOperation = "lighter";
+      g.globalAlpha = 0.45;
+      g.drawImage(this.glowFor(color), 0, 0, S, S);
+      g.globalAlpha = 1;
+      g.fillStyle = "#ffffff";
+      g.beginPath();
+      g.arc(S / 2, S / 2, S * 0.055, 0, Math.PI * 2);
+      g.fill();
+      this.starCache.set(color, c);
+    }
+    return c;
+  }
+
+  // Nye noter, noter der vises igen, og tidsmaskinen: hvor meget af noten der
+  // ses (lit 0-1), og hvor meget den blusser op (flash 0-1)
+  lifeOf(n, now, tm) {
+    const L = this._life || (this._life = { lit: 1, flash: 0 });
+    L.lit = 1;
+    L.flash = 0;
+    if (n.born) {
+      const age = now - n.born;
+      if (age < 0 || age >= 2600) n.born = 0;
+      else {
+        L.lit = Math.min(1, age / 450);
+        L.flash = 1 - age / 2600;
+      }
+    }
+    if (n.fadeIn) {
+      const k = (now - n.fadeIn) / 700;
+      if (k >= 1 || k < 0) n.fadeIn = 0;
+      else L.lit *= k;
+    }
+    if (tm && n.trank !== undefined) {
+      const a = (tm.u - n.trank) / tm.fade;
+      if (a <= 0) L.lit = 0;
+      else if (a < 1) {
+        L.lit *= a;
+        L.flash = Math.max(L.flash, 1 - a);
+      }
+    }
+    return L;
+  }
+
+  // Billedet til grafikkortets stjerner, i hvidt: r = glødens lys, g = glødens
+  // dækning, b = kernen. Laves af de samme to tegninger som starFor
+  starSprite() {
+    const S = 128;
+    const c = document.createElement("canvas");
+    c.width = c.height = S;
+    const g = c.getContext("2d", { willReadFrequently: true });
+    g.drawImage(this.glowFor("#ffffff"), 0, 0, S, S);
+    const glow = g.getImageData(0, 0, S, S).data;
+    g.clearRect(0, 0, S, S);
+    g.fillStyle = "#ffffff";
+    g.beginPath();
+    g.arc(S / 2, S / 2, S * 0.055, 0, Math.PI * 2);
+    g.fill();
+    const core = g.getImageData(0, 0, S, S).data;
+    const px = new Uint8Array(S * S * 4);
+    for (let i = 0; i < px.length; i += 4) {
+      px[i] = Math.round((glow[i] * glow[i + 3]) / 255);
+      px[i + 1] = glow[i + 3];
+      px[i + 2] = core[i + 3];
+      px[i + 3] = 255;
+    }
+    return { size: S, px };
+  }
+
+  // Grafikkortets stjernelag, når der er mange noter (ellers null: 2D som før)
+  starLayer() {
+    const want = this.glr && !this.sglFailed && this.nodes.length >= STAR_GL_MIN;
+    if (!want) {
+      if (this.sgl && this.sglDirty) {
+        this.sgl.clear();
+        this.sglDirty = false;
+      }
+      return null;
+    }
+    if (!this.sgl) {
+      const cv = document.createElement("canvas");
+      cv.className = "eh6-stars eh6-add";
+      cv.style.width = this.w + "px";
+      cv.style.height = this.h + "px";
+      this.canvas.parentElement.insertBefore(cv, this.canvas);
+      const sgl = new StarGL(cv, this.starSprite());
+      if (!sgl.ok) {
+        cv.remove();
+        this.sglFailed = true;
+        return null;
+      }
+      cv.addEventListener("webglcontextlost", (e) => {
+        e.preventDefault();
+        this.sglFailed = true;
+        this.sgl = null;
+        cv.remove();
+      });
+      this.starCanvas = cv;
+      this.sgl = sgl;
+    }
+    this.sglDirty = true;
+    return this.sgl;
   }
 
   glowFor(color) {
@@ -5325,6 +6594,7 @@ class GalaxyView extends ItemView {
 
   onDown(e) {
     this.lastInput = performance.now();
+    if (this.filterEl) this.toggleFilters(); // et klik i rummet lukker filterpanelet
     if (this.inIntro()) {
       this.skipIntro(); // klik under introen springer den over
       this.didDrag = true; // klikket skal ikke også vælge en stjerne
