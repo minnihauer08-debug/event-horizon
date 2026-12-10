@@ -1506,6 +1506,10 @@ vec4 gasAt(float u, float phi, float hz, vec2 n, float s, float c, float bsx, fl
     lit = sp * (mix(0.015, 1.0, heat * heat) + 1.4 * rim);
   }
   vec3 em = blackbody(temp) * pow(g, 1.7) * pow(tau, 1.4) * exp(1.75 * m.r + 1.05 * m.g + 0.75 * m.b) * (1.0 + 1.5 * fl) * lit;
+  // Yderkanten toner ud i lys, ikke kun i tæthed. Set fra kanten er gassen så tyk,
+  // at selv den tynde gas yderst lyser fuldt, og så fik skiven en skarp kant.
+  // Den bløde yderkant er et filmisk valg (en rigtig skive har ingen fast kant)
+  em *= 1.0 - smoothstep(ROUT * 0.55, ROUT * 1.2, r);
   return vec4(em, mix(0.6, 3.0, tau) * dens); // tæt gas inderst, tyndere yderst
 }
 
@@ -1811,8 +1815,19 @@ void main() {
   vec3 L = vec3(0.0);
   float T = 1.0;
   // Hurtigt nej: krydser strålen skivens plan (første og anden gang) langt uden
-  // for gassen, kan den ikke ramme skiven, og pixlen springes over
-  bool nearDisk = b < 12.0 || min(r0, r1) < ROUT * 1.3;
+  // for gassen, kan den ikke ramme skiven, og pixlen springes over.
+  // Gaslaget er tykt: set fra kanten går strålen gennem gas i et bredt stykke
+  // omkring krydset (samme bredde som i disk()). Derfor tjekkes også enderne af
+  // det stykke, og om strålens nærmeste punkt ligger i det. Ellers blev gassen
+  // skåret af i en firkant, når man så skiven fra kanten
+  float Qm = max(sqrt(c * c + s * s * nd.y * nd.y), 0.02);
+  float wm = min(3.0 * H0 / Qm, 0.85);
+  float rA = 1.0 / max(geoU(R, max(phi0 - wm, 1e-3)), 0.02);
+  float rB = 1.0 / max(geoU(R, phi0 + wm), 0.02);
+  float rC = 1.0 / max(geoU(R, phi0 + PI - wm), 0.02);
+  // (lyset bøjes, så det nærmeste punkt ligger lidt efter 90 grader: lidt ekstra plads)
+  bool spans = abs(phi0 - 1.5707963) < wm + 0.25;
+  bool nearDisk = b < 12.0 || spans || min(min(r0, r1), min(min(rA, rB), rC)) < ROUT * 1.3;
   if (b < ROUT * 1.3 && uForm.w > 0.0 && nearDisk) {
     if (abs(b - BC) < 0.7) {
       // Ved fotonringen er detaljerne finere end en pixel: otte stråler pr. pixel,
