@@ -1,0 +1,31 @@
+# Laver en release ud fra versionen i manifest.json.
+# Start den under Actions → Release → Run workflow.
+name: Release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(jq -r .version manifest.json)
+          if [ "$(jq -r '.["'"$version"'"]' versions.json)" = "null" ]; then
+            echo "versions.json has no entry for $version"; exit 1
+          fi
+          if gh release view "$version" >/dev/null 2>&1; then
+            echo "Release $version already exists"; exit 1
+          fi
+          gh release create "$version" main.js manifest.json styles.css \
+            --title "$version" \
+            --notes-file .github/release-notes.md \
+            --target "$GITHUB_SHA"
